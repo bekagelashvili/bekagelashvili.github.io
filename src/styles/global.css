@@ -1,3 +1,70 @@
+/* ==========================================================================
+   Georgian Fonts from Google Drive (BPG-InfoTech)
+   ========================================================================== */
+@font-face {
+  font-family: 'BPG Sans';
+  src: url('/fonts/bpg-sans-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG Sans';
+  src: url('/fonts/bpg-sans-medium.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG Glaho Web';
+  src: url('/fonts/bpg-glaho-web.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG DejaVu Sans';
+  src: url('/fonts/bpg-dejavusans-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG DejaVu Sans';
+  src: url('/fonts/bpg-dejavusans-bold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG DejaVu Serif';
+  src: url('/fonts/bpg-dejavuserif-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG DejaVu Serif';
+  src: url('/fonts/bpg-dejavuserif-bold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BPG Excelsior';
+  src: url('/fonts/bpg-excelsior.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #faf9f6;
   --surface: #ffffff;
@@ -7,11 +74,68 @@
   --border: #e6e3dc;
   --accent: #1d4e3f;
   --accent-soft: #e6efe9;
+  --cv-brightness: 100%;
   --shadow: 0 1px 2px rgba(22, 22, 20, 0.04), 0 10px 30px rgba(22, 22, 20, 0.03);
 
   --font-serif: 'Instrument Serif', Georgia, serif;
   --font-sans: 'Inter', 'Noto Sans Georgian', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Color Themes */
+html[data-palette='navy'] {
+  --bg: #f6f8fc;
+  --surface-subtle: #edf2fa;
+  --border: #dce4f0;
+  --accent: #1e3a8a;
+  --accent-soft: #e6edfc;
+}
+
+html[data-palette='graphite'] {
+  --bg: #f8f8f8;
+  --surface-subtle: #efefef;
+  --border: #e0e0e0;
+  --accent: #27272a;
+  --accent-soft: #ececef;
+}
+
+html[data-palette='terracotta'] {
+  --bg: #fdfaf7;
+  --surface-subtle: #f7efe8;
+  --border: #eadfd4;
+  --accent: #9a3412;
+  --accent-soft: #fbeee6;
+}
+
+html[data-palette='plum'] {
+  --bg: #faf8ff;
+  --surface-subtle: #f2eefc;
+  --border: #e4ddf5;
+  --accent: #5b21b6;
+  --accent-soft: #efeafd;
+}
+
+/* Font Switcher */
+html[data-font='bpg-sans'] {
+  --font-sans: 'BPG Sans', 'Inter', 'Noto Sans Georgian', sans-serif;
+}
+
+html[data-font='bpg-glaho'] {
+  --font-sans: 'BPG Glaho Web', 'Inter', 'Noto Sans Georgian', sans-serif;
+}
+
+html[data-font='bpg-dejavusans'] {
+  --font-sans: 'BPG DejaVu Sans', 'Inter', 'Noto Sans Georgian', sans-serif;
+}
+
+html[data-font='bpg-dejavuserif'] {
+  --font-sans: 'BPG DejaVu Serif', Georgia, 'Noto Sans Georgian', serif;
+  --font-serif: 'BPG DejaVu Serif', Georgia, serif;
+}
+
+html[data-font='bpg-excelsior'] {
+  --font-sans: 'BPG Excelsior', Georgia, 'Noto Sans Georgian', serif;
+  --font-serif: 'BPG Excelsior', Georgia, serif;
 }
 
 [data-theme='dark'] {
@@ -24,6 +148,26 @@
   --accent: #68b89b;
   --accent-soft: rgba(104, 184, 155, 0.14);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 14px 36px rgba(0, 0, 0, 0.25);
+}
+
+html[data-theme='dark'][data-palette='navy'] {
+  --accent: #7aa2f7;
+  --accent-soft: rgba(122, 162, 247, 0.14);
+}
+
+html[data-theme='dark'][data-palette='graphite'] {
+  --accent: #d4d4d8;
+  --accent-soft: rgba(212, 212, 216, 0.14);
+}
+
+html[data-theme='dark'][data-palette='terracotta'] {
+  --accent: #fb923c;
+  --accent-soft: rgba(251, 146, 60, 0.14);
+}
+
+html[data-theme='dark'][data-palette='plum'] {
+  --accent: #c084fc;
+  --accent-soft: rgba(192, 132, 252, 0.14);
 }
 
 *,
@@ -390,6 +534,49 @@ a {
   max-width: 1120px;
   margin: 0 auto;
   padding: 2.25rem 1.5rem 4rem;
+  filter: brightness(var(--cv-brightness, 100%));
+}
+
+.summary-text a,
+.entry-bullets a,
+.cl-paragraph a,
+.hero-headline a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.format-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.76rem;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.format-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.color-picker-input {
+  width: 28px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.brightness-slider {
+  width: 84px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .cv-grid {

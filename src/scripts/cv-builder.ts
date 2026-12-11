@@ -1,10 +1,12 @@
 import type {
   ApplicationStatus,
   CertificateCategory,
+  ColorThemeKey,
   CoverLetterTemplateConfig,
   CoverLetterTemplateKey,
   DensityMode,
   DocMode,
+  FontKey,
   Lang,
   LayoutMode,
   LocalizedCV,
@@ -52,6 +54,10 @@ interface BuilderState {
   densityMode: DensityMode;
   photoMode: PhotoMode;
   customPhotoDataUrl?: string;
+  colorTheme: ColorThemeKey;
+  fontFamily: FontKey;
+  customAccent?: string;
+  brightness: number;
 }
 
 interface SavedVersion {
@@ -166,6 +172,48 @@ function loadMaster(): MasterPayload | null {
   }
 }
 
+function sanitizeRichHtml(rawHtml: string): string {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = rawHtml;
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'A', 'BR']);
+
+  const walk = (node: Node): void => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const elNode = child as HTMLElement;
+        if (!allowedTags.has(elNode.tagName)) {
+          const textNode = document.createTextNode(elNode.textContent || '');
+          node.replaceChild(textNode, elNode);
+          continue;
+        }
+        // Strip unsafe attributes; only keep safe http(s)/mailto href on <a>
+        const attrs = Array.from(elNode.attributes);
+        for (const attr of attrs) {
+          if (elNode.tagName === 'A' && attr.name === 'href') {
+            const val = attr.value.trim();
+            if (!/^(https?:|mailto:|tel:)/i.test(val)) {
+              elNode.removeAttribute('href');
+            }
+          } else {
+            elNode.removeAttribute(attr.name);
+          }
+        }
+        if (elNode.tagName === 'A' && elNode.getAttribute('href')) {
+          elNode.setAttribute('target', '_blank');
+          elNode.setAttribute('rel', 'noopener noreferrer');
+        }
+        walk(elNode);
+      } else if (child.nodeType !== Node.TEXT_NODE) {
+        node.removeChild(child);
+      }
+    }
+  };
+
+  walk(tpl.content);
+  return tpl.innerHTML;
+}
+
 export function initCVBuilder(): void {
   const master = loadMaster();
   const rootEl = document.getElementById('cv-root');
@@ -231,6 +279,9 @@ export function initCVBuilder(): void {
     layoutMode: 'visual',
     densityMode: 'normal',
     photoMode: 'portrait',
+    colorTheme: 'forest',
+    fontFamily: 'default',
+    brightness: 100,
   });
 
   const refreshStateSchemas = (rawState: BuilderState): BuilderState => {
@@ -257,6 +308,9 @@ export function initCVBuilder(): void {
     rawState.layoutMode = rawState.layoutMode || 'visual';
     rawState.densityMode = rawState.densityMode || 'normal';
     rawState.photoMode = rawState.photoMode || 'portrait';
+    rawState.colorTheme = rawState.colorTheme || 'forest';
+    rawState.fontFamily = rawState.fontFamily || 'default';
+    rawState.brightness = typeof rawState.brightness === 'number' ? rawState.brightness : 100;
     return rawState;
   };
 
@@ -343,6 +397,16 @@ export function initCVBuilder(): void {
     docRoot.dataset.layout = state.layoutMode;
     docRoot.dataset.density = state.densityMode;
     docRoot.dataset.doc = state.docMode;
+    docRoot.dataset.palette = state.colorTheme || 'forest';
+    docRoot.dataset.font = state.fontFamily || 'default';
+    docRoot.style.setProperty('--cv-brightness', `${state.brightness || 100}%`);
+    if (state.customAccent) {
+      docRoot.style.setProperty('--accent', state.customAccent);
+      docRoot.style.setProperty('--accent-soft', `${state.customAccent}1f`);
+    } else {
+      docRoot.style.removeProperty('--accent');
+      docRoot.style.removeProperty('--accent-soft');
+    }
     docRoot.classList.toggle('edit-mode-active', editMode);
 
     if (editToggleBtn) {
@@ -371,6 +435,21 @@ export function initCVBuilder(): void {
     node.spellcheck = false;
     node.addEventListener('input', () => {
       setValue((node.textContent || '').trim());
+      schedulePersist();
+    });
+  };
+
+  const makeRichEditable = (
+    node: HTMLElement,
+    getValue: () => string,
+    setValue: (next: string) => void
+  ): void => {
+    node.innerHTML = sanitizeRichHtml(getValue());
+    if (!editMode) return;
+    node.contentEditable = 'true';
+    node.spellcheck = false;
+    node.addEventListener('input', () => {
+      setValue(sanitizeRichHtml(node.innerHTML));
       schedulePersist();
     });
   };
@@ -963,6 +1042,129 @@ export function initCVBuilder(): void {
     formatRow.appendChild(versionGroup);
     inner.appendChild(formatRow);
 
+    // Row 3: Themes + 5 Georgian Fonts + Custom Accent Color + Lightness + Rich Text Formatting
+    const styleRow = el('div', 'editor-controls-row');
+
+    const themeGroup = el('div', 'editor-group');
+    themeGroup.appendChild(el('span', 'editor-label', ui.themeLabel));
+    const themeSel = el('select', 'version-select');
+    themeSel.name = 'cv-color-theme';
+    for (const tk of ['forest', 'navy', 'graphite', 'terracotta', 'plum'] as ColorThemeKey[]) {
+      const opt = el('option', undefined, ui.themes[tk]);
+      opt.value = tk;
+      if (state.colorTheme === tk) opt.selected = true;
+      themeSel.appendChild(opt);
+    }
+    themeSel.addEventListener('change', () => {
+      state.colorTheme = themeSel.value as ColorThemeKey;
+      state.customAccent = undefined;
+      persistState();
+      syncDocumentAttributes();
+    });
+    themeGroup.appendChild(themeSel);
+
+    // Font selector (5 Georgian fonts from Google Drive + default)
+    themeGroup.appendChild(el('span', 'editor-label', ui.fontLabel));
+    const fontSel = el('select', 'version-select');
+    fontSel.name = 'cv-font-family';
+    for (const fk of [
+      'default',
+      'bpg-sans',
+      'bpg-glaho',
+      'bpg-dejavusans',
+      'bpg-dejavuserif',
+      'bpg-excelsior',
+    ] as FontKey[]) {
+      const opt = el('option', undefined, ui.fonts[fk]);
+      opt.value = fk;
+      if (state.fontFamily === fk) opt.selected = true;
+      fontSel.appendChild(opt);
+    }
+    fontSel.addEventListener('change', () => {
+      state.fontFamily = fontSel.value as FontKey;
+      persistState();
+      syncDocumentAttributes();
+    });
+    themeGroup.appendChild(fontSel);
+
+    // Accent color picker
+    themeGroup.appendChild(el('span', 'editor-label', ui.accentColorLabel));
+    const colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.name = 'cv-accent-color';
+    colorInput.className = 'color-picker-input';
+    colorInput.value = state.customAccent || '#1d4e3f';
+    colorInput.addEventListener('input', () => {
+      state.customAccent = colorInput.value;
+      schedulePersist();
+      syncDocumentAttributes();
+    });
+    themeGroup.appendChild(colorInput);
+
+    // Brightness / Lightness slider ("გაღიავება")
+    themeGroup.appendChild(el('span', 'editor-label', ui.brightnessLabel));
+    const brightSlider = document.createElement('input');
+    brightSlider.type = 'range';
+    brightSlider.name = 'cv-brightness';
+    brightSlider.className = 'brightness-slider';
+    brightSlider.min = '88';
+    brightSlider.max = '115';
+    brightSlider.value = String(state.brightness || 100);
+    brightSlider.addEventListener('input', () => {
+      state.brightness = Number(brightSlider.value);
+      schedulePersist();
+      syncDocumentAttributes();
+    });
+    themeGroup.appendChild(brightSlider);
+    styleRow.appendChild(themeGroup);
+
+    // Rich Text Formatting Group (Bold, Italic, Underline, Link, Unlink)
+    const fmtGroup = el('div', 'editor-group');
+    fmtGroup.appendChild(el('span', 'editor-label', ui.formatLabel));
+
+    const makeFormatBtn = (label: string, cmd: string, title: string, extraCss = ''): HTMLButtonElement => {
+      const b = el('button', `format-btn ${extraCss}`, label);
+      b.type = 'button';
+      b.title = title;
+      b.setAttribute('data-rich-cmd', cmd);
+      b.addEventListener('mousedown', (e) => {
+        // Prevent losing text selection inside active contenteditable
+        e.preventDefault();
+      });
+      b.addEventListener('click', () => {
+        if (cmd === 'createLink') {
+          const url = window.prompt(ui.linkPrompt, 'https://');
+          if (!url || !url.trim()) return;
+          document.execCommand('createLink', false, url.trim());
+        } else {
+          document.execCommand(cmd, false);
+        }
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.isContentEditable) {
+          active.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+      return b;
+    };
+
+    const boldB = makeFormatBtn('B', 'bold', 'Bold');
+    boldB.style.fontWeight = '700';
+    const italicB = makeFormatBtn('I', 'italic', 'Italic');
+    italicB.style.fontStyle = 'italic';
+    const underB = makeFormatBtn('U', 'underline', 'Underline');
+    underB.style.textDecoration = 'underline';
+    const linkB = makeFormatBtn(ui.addLinkButton, 'createLink', ui.addLinkButton);
+    const unlinkB = makeFormatBtn(ui.unlinkButton, 'unlink', ui.unlinkButton);
+
+    fmtGroup.appendChild(boldB);
+    fmtGroup.appendChild(italicB);
+    fmtGroup.appendChild(underB);
+    fmtGroup.appendChild(linkB);
+    fmtGroup.appendChild(unlinkB);
+    styleRow.appendChild(fmtGroup);
+
+    inner.appendChild(styleRow);
+
     // =========================================================================
     // DRAWER A: VACANCY KEYWORD MATCHER
     // =========================================================================
@@ -1297,7 +1499,7 @@ export function initCVBuilder(): void {
     cl.paragraphs.forEach((para, idx) => {
       const row = el('div', 'bullet-row');
       const p = el('p', 'cl-paragraph');
-      makeEditable(
+      makeRichEditable(
         p,
         () => para,
         (v) => {
@@ -1804,7 +2006,7 @@ export function initCVBuilder(): void {
     heroCard.appendChild(heroName);
 
     const heroHeadline = el('p', 'hero-headline');
-    makeEditable(
+    makeRichEditable(
       heroHeadline,
       () => cv.headline,
       (v) => {
@@ -1828,7 +2030,7 @@ export function initCVBuilder(): void {
     const summaryBlock = el('div', 'summary-block');
     summaryBlock.appendChild(el('h2', 'section-label', cv.summaryTitle));
     const summaryText = el('p', 'summary-text');
-    makeEditable(
+    makeRichEditable(
       summaryText,
       () => cv.summary,
       (v) => {
@@ -1938,7 +2140,7 @@ export function initCVBuilder(): void {
           if (editMode) {
             const row = el('div', 'bullet-row');
             const bSpan = el('span', 'bullet-text');
-            makeEditable(
+            makeRichEditable(
               bSpan,
               () => bullet,
               (v) => {
@@ -1957,7 +2159,7 @@ export function initCVBuilder(): void {
             row.appendChild(rm);
             li.appendChild(row);
           } else {
-            li.textContent = bullet;
+            li.innerHTML = sanitizeRichHtml(bullet);
           }
           bulletsUl.appendChild(li);
         });

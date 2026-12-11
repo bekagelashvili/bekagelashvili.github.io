@@ -12,6 +12,14 @@ export type DensityMode = 'normal' | 'compact';
 export type PhotoMode = 'portrait' | 'github' | 'custom' | 'none';
 export type DocMode = 'cv' | 'cover-letter';
 export type ApplicationStatus = 'sent' | 'interview' | 'offer' | 'rejected';
+export type ColorThemeKey = 'forest' | 'navy' | 'graphite' | 'terracotta' | 'plum';
+export type FontKey =
+  | 'default'
+  | 'bpg-sans'
+  | 'bpg-glaho'
+  | 'bpg-dejavusans'
+  | 'bpg-dejavuserif'
+  | 'bpg-excelsior';
 
 export type SectionKey =
   | 'experience'
@@ -130,6 +138,16 @@ export interface EditorUILabels {
   photoGithub: string;
   photoUpload: string;
   photoNone: string;
+  themeLabel: string;
+  themes: Record<ColorThemeKey, string>;
+  fontLabel: string;
+  fonts: Record<FontKey, string>;
+  accentColorLabel: string;
+  brightnessLabel: string;
+  formatLabel: string;
+  addLinkButton: string;
+  unlinkButton: string;
+  linkPrompt: string;
   matcherToggle: string;
   matcherTitle: string;
   matcherCompanyPlaceholder: string;
@@ -314,6 +332,10 @@ export const cvData: Record<Lang, LocalizedCV> = {
             tag: '#სერვისი / სტუმარმასპინძლობა',
             text: 'VIP და საერთაშორისო ჯგუფების მაღალი სტანდარტით მომსახურება და სასტუმრო/რესტორნების ქსელთან ოპერატიული კოორდინაცია.',
           },
+          {
+            tag: '#OTA / პლატფორმები',
+            text: 'Booking.com Extranet, Pulse, Airbnb Hosting, Agoda, Expedia და Vrbo პლატფორმების ყოველდღიური ადმინისტრირება და ჯავშნების სინქრონიზაცია.',
+          },
         ],
       },
       {
@@ -414,11 +436,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
       {
         id: 'exp-early',
         role: 'ადრეული პროექტები, PR და გაყიდვები',
-        organization: 'Alliance Group Holding · Imedi L · FESC',
-        period: '2014 – 2015',
-        location: 'თბილისი, საქართველო',
+        organization: 'Alliance Group Holding · Imedi L · Wings For Life · FESC',
+        period: '2013 – 2016',
+        location: 'თბილისი / ბათუმი, საქართველო',
         highlights: [
-          '„Straight Line Masterclass by Jordan Belfort“ პროექტის კოორდინატორი (Alliance Group Holding, 2015); კორპორატიული გაყიდვების აგენტი (Imedi L, 2014); PR მენეჯერი — FESC ილიაუნი (2014–2015).',
+          '„Straight Line Masterclass by Jordan Belfort“ პროექტის კოორდინატორი (Alliance Group Holding, 2015); კორპორატიული გაყიდვების აგენტი (Imedi L, 2014).',
+          'Wings For Life World Run — გუნდის ლიდერი და მოხალისეთა კოორდინატორი (2014–2015); FESC ილიაუნი — პროექტებისა და PR მენეჯერი (2013–2015).',
         ],
       },
     ],
@@ -545,12 +568,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
       },
       {
         id: 'cert-additional',
-        title: 'დამატებითი ტრენინგები და რეკომენდაციები',
-        issuer: 'British Council · Sunny House · საქართველოს ბანკი · IBR · Jumpstart Georgia',
+        title: 'დამატებითი ტრენინგები, კონფერენციები და სერტიფიკატები',
+        issuer: 'British Council · Sunny House · საქართველოს ბანკი · IBR · Jumpstart Georgia · Poland in EU',
         date: '2010–2023',
         category: 'business',
         detail:
-          'ფინანსების მართვა, ბაზრის კვლევა, შრომის სამართალი, არაფორმალური განათლება, GIS / Open Maps Caucasus',
+          'ფინანსების მართვა, ბაზრის კვლევა (IBR), შრომის სამართალი (CSI/Nexia TA), Straight Line Masterclass, კონფერენცია „პოლონეთის 10 წელი ევროკავშირში“, GIS / Open Maps Caucasus',
       },
     ],
     endorsementsTitle: 'რეკომენდაციები და დამოწმებული დოკუმენტები',
@@ -695,6 +718,7 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Microsoft Office (Word, Excel, PowerPoint, Outlook, Project)',
           'Google Workspace (Docs, Sheets, Slides)',
           'HTML / CSS / TypeScript / Astro',
+          'Booking.com Extranet, Airbnb, Expedia, Agoda, Vrbo',
           'AI Workflows & ავტომატიზაცია',
           'საბუღალტრო და ციფრული დოკუმენტაცია',
         ],
@@ -709,6 +733,17 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'საჯარო გამოსვლა და პრეზენტაცია',
           'ტრენერობა და პედაგოგიური გამოცდილება',
           'მოლაპარაკებების წარმოება',
+        ],
+      },
+      {
+        id: 'skill-interests',
+        category: 'ინტერესები და ჰობი',
+        hidden: true,
+        items: [
+          'სამთო ველოსპორტი და ლაშქრობა',
+          'ფოტოგრაფია და დრონით გადაღება',
+          'ფერწერა (სამოყვარულო)',
+          'მაგიდის ჩოგბურთი და ფეხბურთი',
         ],
       },
     ],
@@ -758,6 +793,29 @@ export const cvData: Record<Lang, LocalizedCV> = {
       photoGithub: 'GitHub',
       photoUpload: '📷 ატვირთვა…',
       photoNone: 'უფოტო',
+      themeLabel: 'თემა:',
+      themes: {
+        forest: 'მწვანე ედიტორიალი',
+        navy: 'კორპორატიული ლურჯი',
+        graphite: 'გრაფიტი',
+        terracotta: 'თბილი ტერაკოტა',
+        plum: 'იისფერი',
+      },
+      fontLabel: 'ფონტი:',
+      fonts: {
+        default: 'Noto Sans Georgian',
+        'bpg-sans': 'BPG Sans (Drive)',
+        'bpg-glaho': 'BPG Glaho Web (Drive)',
+        'bpg-dejavusans': 'BPG DejaVu Sans (Drive)',
+        'bpg-dejavuserif': 'BPG DejaVu Serif (Drive)',
+        'bpg-excelsior': 'BPG Excelsior (Drive)',
+      },
+      accentColorLabel: 'ფერი:',
+      brightnessLabel: 'სინათლე:',
+      formatLabel: 'ტექსტი:',
+      addLinkButton: '🔗 ლინკი',
+      unlinkButton: 'ლინკის მოხსნა',
+      linkPrompt: 'ჩასვით ბმული (https://...):',
       matcherToggle: '🎯 ვაკანსიაზე მორგება',
       matcherTitle: 'ვაკანსიის ტექსტზე ავტომატური მორგება (jobs.ge / LinkedIn)',
       matcherCompanyPlaceholder: 'კომპანია (მაგ: Best Western)',
@@ -903,6 +961,10 @@ export const cvData: Record<Lang, LocalizedCV> = {
             tag: '#Guest Experience',
             text: 'Delivered high-touch hospitality for international groups across hotels, restaurants, and multi-day regional routes.',
           },
+          {
+            tag: '#OTA / Platforms',
+            text: 'Managed Booking.com Extranet, Pulse, Airbnb Hosting, Agoda, Expedia, and Vrbo listings and reservations.',
+          },
         ],
       },
       {
@@ -1003,11 +1065,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
       {
         id: 'exp-early',
         role: 'Earlier Roles — Events, PR & Corporate Sales',
-        organization: 'Alliance Group Holding · Imedi L · FESC',
-        period: '2014 – 2015',
-        location: 'Tbilisi, Georgia',
+        organization: 'Alliance Group Holding · Imedi L · Wings For Life · FESC',
+        period: '2013 – 2016',
+        location: 'Tbilisi / Batumi, Georgia',
         highlights: [
-          'Project Coordinator for "Straight Line Masterclass by Jordan Belfort" (Alliance Group Holding, 2015); Corporate Sales Agent (Imedi L, 2014); PR Manager at Future Economist Student Club (Ilia State University, 2014–2015).',
+          'Project Coordinator for "Straight Line Masterclass by Jordan Belfort" (Alliance Group Holding, 2015); Corporate Sales Agent (Imedi L, 2014).',
+          'Wings For Life World Run — Team Leader & Volunteer Coordinator (2014–2015); FESC Ilia State University — Projects & PR Manager (2013–2015).',
         ],
       },
     ],
@@ -1134,12 +1197,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
       },
       {
         id: 'cert-additional',
-        title: 'Additional Trainings & Endorsements',
-        issuer: 'British Council · Sunny House · Bank of Georgia · IBR · Jumpstart Georgia',
+        title: 'Additional Trainings, Conferences & Endorsements',
+        issuer: 'British Council · Sunny House · Bank of Georgia · IBR · Jumpstart Georgia · Poland in EU',
         date: '2010–2023',
         category: 'business',
         detail:
-          'Financial management, market research, labor law, non-formal education, GIS / Open Maps Caucasus',
+          'Financial management, market research (IBR), labor law (CSI/Nexia TA), Straight Line Masterclass, "10 Years of Poland in EU" Conference, GIS / Open Maps Caucasus',
       },
     ],
     endorsementsTitle: 'Endorsements & Verified Credentials',
@@ -1284,6 +1347,7 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Microsoft Office (Word, Excel, PowerPoint, Outlook, Project)',
           'Google Workspace (Docs, Sheets, Slides)',
           'HTML / CSS / TypeScript / Astro',
+          'Booking.com Extranet, Airbnb, Expedia, Agoda, Vrbo',
           'AI Workflows & Automation',
           'Accounting & Digital Documentation',
         ],
@@ -1298,6 +1362,17 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Public Speaking & Presentations',
           'Training & Pedagogical Facilitation',
           'Negotiation & Client Focus',
+        ],
+      },
+      {
+        id: 'skill-interests',
+        category: 'Interests & Hobbies',
+        hidden: true,
+        items: [
+          'Mountain Biking & Hiking',
+          'Photography & Drone Piloting',
+          'Painting (Amateur)',
+          'Table Tennis & Football',
         ],
       },
     ],
@@ -1347,6 +1422,29 @@ export const cvData: Record<Lang, LocalizedCV> = {
       photoGithub: 'GitHub',
       photoUpload: '📷 Upload…',
       photoNone: 'No Photo',
+      themeLabel: 'Theme:',
+      themes: {
+        forest: 'Editorial Forest',
+        navy: 'Corporate Navy',
+        graphite: 'Executive Graphite',
+        terracotta: 'Warm Terracotta',
+        plum: 'Modern Plum',
+      },
+      fontLabel: 'Font:',
+      fonts: {
+        default: 'Noto Sans Georgian',
+        'bpg-sans': 'BPG Sans (Drive)',
+        'bpg-glaho': 'BPG Glaho Web (Drive)',
+        'bpg-dejavusans': 'BPG DejaVu Sans (Drive)',
+        'bpg-dejavuserif': 'BPG DejaVu Serif (Drive)',
+        'bpg-excelsior': 'BPG Excelsior (Drive)',
+      },
+      accentColorLabel: 'Color:',
+      brightnessLabel: 'Lightness:',
+      formatLabel: 'Format:',
+      addLinkButton: '🔗 Link',
+      unlinkButton: 'Unlink',
+      linkPrompt: 'Paste URL (https://...):',
       matcherToggle: '🎯 Vacancy Matcher',
       matcherTitle: 'Auto-Tailor CV to Job Description (jobs.ge / LinkedIn)',
       matcherCompanyPlaceholder: 'Company (e.g. Best Western)',

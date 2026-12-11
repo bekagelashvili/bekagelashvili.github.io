@@ -31,7 +31,16 @@ import {
   consumeIncomingJobImport,
   exportElementAsWordDoc,
   pushToGoogleDocsWebhook,
+  syncLoadFromDrive,
+  syncSaveToDrive,
 } from './integrations';
+import {
+  STORAGE_GEMINI_KEY,
+  buildTailoredAiPrompt,
+  generateQrSvg,
+  runGeminiRewrite,
+  type AiRewriteResult,
+} from './ai-and-qr';
 
 interface ProfileMeta {
   phone: string;
@@ -70,6 +79,9 @@ interface BuilderState {
   fontFamily: FontKey;
   customAccent?: string;
   brightness: number;
+  textScale?: number;
+  showQr?: boolean;
+  qrTarget?: 'site' | 'linkedin';
   workspaces: Record<
     Lang,
     {
@@ -241,6 +253,7 @@ export function initCVBuilder(): void {
   const editorBarEl = document.getElementById('editor-bar');
   const editToggleBtn = document.getElementById('edit-toggle');
   const docModeBtn = document.getElementById('doc-mode-toggle');
+  const topExportDocBtn = document.getElementById('top-export-doc');
   const langToggleBtn = document.getElementById('lang-toggle');
   const themeToggleBtn = document.getElementById('theme-toggle');
   const printBtn = document.getElementById('print-btn');
@@ -248,12 +261,25 @@ export function initCVBuilder(): void {
 
   if (!master || !rootEl || !editorBarEl) return;
 
+  const STORAGE_SIGNATURE_KEY = 'beka-studio-signature-data';
   const docRoot = document.documentElement;
   let editMode = false;
-  let activeDrawer: 'none' | 'matcher' | 'applog' = 'none';
+  let activeDrawer: 'none' | 'matcher' | 'applog' | 'ai' = 'none';
   let activeCertFilter: 'all' | CertificateCategory = 'all';
   let openBulletBanks = new Set<string>();
   let saveTimer: number | undefined;
+
+  // AI Assistant working state
+  let aiBriefText = '';
+  let aiResult: AiRewriteResult | null = null;
+  let aiLoading = false;
+  let aiError = '';
+
+  // Undo / Redo history stack
+  const undoStack: string[] = [];
+  const redoStack: string[] = [];
+  let lastSnapshotJson = '';
+  let isRestoringHistory = false;
 
   // Matcher working inputs (preserved while drawer stays open)
   let matcherCompany = '';
@@ -316,6 +342,9 @@ export function initCVBuilder(): void {
     colorTheme: 'forest',
     fontFamily: 'default',
     brightness: 100,
+    textScale: 100,
+    showQr: false,
+    qrTarget: 'site',
     workspaces: createDefaultWorkspaces(),
   });
 
@@ -333,6 +362,27 @@ export function initCVBuilder(): void {
       for (const exp of c.experience) {
         if (!exp.bulletBank && bankMap.get(exp.id)) {
           exp.bulletBank = deepClone(bankMap.get(exp.id));
+        }
+      }
+      if (rawState.workspaces?.[lang]) {
+        const defaults = createDefaultWorkspaces()[lang];
+        for (const k of ['youth', 'grants', 'tenders'] as const) {
+          const w = rawState.workspaces[lang][k];
+          const dw = defaults[k];
+          if (w) {
+            if (w.autoSumTable === undefined && dw.autoSumTable !== undefined) {
+              w.autoSumTable = dw.autoSumTable;
+            }
+            if (!w.currency && dw.currency) {
+              w.currency = dw.currency;
+            }
+            if (w.includeVat === undefined && dw.includeVat !== undefined) {
+              w.includeVat = dw.includeVat;
+            }
+            if (!w.checklist && dw.checklist) {
+              w.checklist = deepClone(dw.checklist);
+            }
+          }
         }
       }
     }
@@ -397,15 +447,103 @@ export function initCVBuilder(): void {
   };
 
   let state: BuilderState = loadState();
+  lastSnapshotJson = JSON.stringify(state);
   let savedVersions: SavedVersion[] = loadVersions();
   let applications: ApplicationLogEntry[] = loadApplications();
 
   const getLang = (): Lang => (docRoot.dataset.lang === 'en' ? 'en' : 'ka');
 
+  const loadSignatureData = (): string => {
+    try {
+      return localStorage.getItem(STORAGE_SIGNATURE_KEY) || '';
+    } catch {
+      return '';
+    }
+  };
+
+  const saveSignatureData = (dataUrl: string): void => {
+    try {
+      if (dataUrl) {
+        localStorage.setItem(STORAGE_SIGNATURE_KEY, dataUrl);
+      } else {
+        localStorage.removeItem(STORAGE_SIGNATURE_KEY);
+      }
+    } catch {}
+  };
+
   const persistState = (): void => {
     try {
-      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state));
+      const nextJson = JSON.stringify(state);
+      if (!isRestoringHistory && lastSnapshotJson && nextJson !== lastSnapshotJson) {
+        undoStack.push(lastSnapshotJson);
+        if (undoStack.length > 40) undoStack.shift();
+        redoStack.length = 0;
+      }
+      lastSnapshotJson = nextJson;
+      localStorage.setItem(STORAGE_STATE_KEY, nextJson);
     } catch {}
+  };
+
+  const undoState = (): void => {
+    const prev = undoStack.pop();
+    if (!prev) return;
+    try {
+      redoStack.push(JSON.stringify(state));
+      isRestoringHistory = true;
+      state = refreshStateSchemas(JSON.parse(prev) as BuilderState);
+      lastSnapshotJson = JSON.stringify(state);
+      localStorage.setItem(STORAGE_STATE_KEY, lastSnapshotJson);
+      isRestoringHistory = false;
+      renderAll();
+    } catch {
+      isRestoringHistory = false;
+    }
+  };
+
+  const redoState = (): void => {
+    const next = redoStack.pop();
+    if (!next) return;
+    try {
+      undoStack.push(JSON.stringify(state));
+      isRestoringHistory = true;
+      state = refreshStateSchemas(JSON.parse(next) as BuilderState);
+      lastSnapshotJson = JSON.stringify(state);
+      localStorage.setItem(STORAGE_STATE_KEY, lastSnapshotJson);
+      isRestoringHistory = false;
+      renderAll();
+    } catch {
+      isRestoringHistory = false;
+    }
+  };
+
+  const updateA4Meter = (): void => {
+    const badge = document.getElementById('a4-meter-badge');
+    const existingGuide = rootEl.querySelector('.a4-guide-line');
+    if (existingGuide) existingGuide.remove();
+    if (state.docMode === 'integrations') {
+      if (badge) badge.textContent = '';
+      return;
+    }
+    const pagePx = 1032; // ~273mm printable A4 height at 96dpi
+    const h = rootEl.scrollHeight;
+    const ratio = Math.max(0.5, h / pagePx);
+    if (badge) {
+      const formatted = ratio.toFixed(1);
+      badge.textContent = `~${formatted} A4`;
+      badge.className = `a4-meter ${ratio <= 1.08 ? 'a4-meter-ok' : 'a4-meter-warn'}`;
+    }
+    if (editMode && h > pagePx + 30) {
+      const guide = el('div', 'a4-guide-line no-print');
+      guide.style.top = `${pagePx}px`;
+      guide.appendChild(
+        el(
+          'span',
+          'a4-guide-label',
+          getLang() === 'ka' ? '— A4 გვერდი 1 / 2 საზღვარი —' : '— A4 Page 1 / 2 Break —'
+        )
+      );
+      rootEl.appendChild(guide);
+    }
   };
 
   const schedulePersist = (): void => {
@@ -446,6 +584,7 @@ export function initCVBuilder(): void {
     docRoot.dataset.palette = state.colorTheme || 'forest';
     docRoot.dataset.font = state.fontFamily || 'default';
     docRoot.style.setProperty('--cv-brightness', `${state.brightness || 100}%`);
+    docRoot.style.setProperty('--cv-scale', String((state.textScale || 100) / 100));
     if (state.customAccent) {
       docRoot.style.setProperty('--accent', state.customAccent);
       docRoot.style.setProperty('--accent-soft', `${state.customAccent}1f`);
@@ -460,6 +599,10 @@ export function initCVBuilder(): void {
       editToggleBtn.textContent = editMode ? cv.ui.doneButton : cv.ui.editButton;
       editToggleBtn.classList.toggle('btn-editing', editMode);
       editToggleBtn.setAttribute('aria-pressed', String(editMode));
+    }
+
+    if (topExportDocBtn) {
+      topExportDocBtn.hidden = !studioUnlocked;
     }
 
     if (docModeBtn) {
@@ -740,6 +883,29 @@ export function initCVBuilder(): void {
     topMetaRow.appendChild(el('p', 'editor-hint', ui.editHint));
 
     const modeRightGroup = el('div', 'editor-group');
+
+    // Undo / Redo buttons
+    const undoBtn = el('button', 'editor-btn', '↶');
+    undoBtn.type = 'button';
+    undoBtn.title = lang === 'ka' ? 'უკან (Cmd+Z)' : 'Undo (Cmd+Z)';
+    undoBtn.disabled = undoStack.length === 0;
+    undoBtn.setAttribute('data-undo-btn', '1');
+    undoBtn.addEventListener('click', undoState);
+    modeRightGroup.appendChild(undoBtn);
+
+    const redoBtn = el('button', 'editor-btn', '↷');
+    redoBtn.type = 'button';
+    redoBtn.title = lang === 'ka' ? 'წინ (Cmd+Shift+Z)' : 'Redo (Cmd+Shift+Z)';
+    redoBtn.disabled = redoStack.length === 0;
+    redoBtn.setAttribute('data-redo-btn', '1');
+    redoBtn.addEventListener('click', redoState);
+    modeRightGroup.appendChild(redoBtn);
+
+    const a4Badge = el('span', 'a4-meter', '~1.0 A4');
+    a4Badge.id = 'a4-meter-badge';
+    a4Badge.title = lang === 'ka' ? 'სავარაუდო A4 გვერდების რაოდენობა' : 'Estimated A4 page count';
+    modeRightGroup.appendChild(a4Badge);
+
     const cvModeBtn = el(
       'button',
       `preset-chip ${state.docMode === 'cv' ? 'active' : ''}`,
@@ -793,6 +959,19 @@ export function initCVBuilder(): void {
       renderEditorBar();
     });
     modeRightGroup.appendChild(appLogDrawerBtn);
+
+    const aiDrawerBtn = el(
+      'button',
+      `editor-btn ${activeDrawer === 'ai' ? 'editor-btn-accent' : ''}`,
+      lang === 'ka' ? '✨ AI ასისტენტი' : '✨ AI Assistant'
+    );
+    aiDrawerBtn.type = 'button';
+    aiDrawerBtn.setAttribute('data-drawer-btn', 'ai');
+    aiDrawerBtn.addEventListener('click', () => {
+      activeDrawer = activeDrawer === 'ai' ? 'none' : 'ai';
+      renderEditorBar();
+    });
+    modeRightGroup.appendChild(aiDrawerBtn);
 
     const lockBtn = el('button', 'editor-btn', ui.lockStudioButton);
     lockBtn.type = 'button';
@@ -1160,6 +1339,83 @@ export function initCVBuilder(): void {
       syncDocumentAttributes();
     });
     themeGroup.appendChild(brightSlider);
+
+    // Text Scale Slider (85% - 115%)
+    const scaleLabel = el('span', 'editor-label', lang === 'ka' ? 'მასშტაბი:' : 'Scale:');
+    themeGroup.appendChild(scaleLabel);
+    const scaleSlider = document.createElement('input');
+    scaleSlider.type = 'range';
+    scaleSlider.className = 'brightness-slider';
+    scaleSlider.setAttribute('data-scale-slider', '1');
+    scaleSlider.min = '85';
+    scaleSlider.max = '115';
+    scaleSlider.value = String(state.textScale || 100);
+    scaleSlider.title = `${state.textScale || 100}%`;
+    scaleSlider.addEventListener('input', () => {
+      state.textScale = Number(scaleSlider.value);
+      scaleSlider.title = `${state.textScale}%`;
+      schedulePersist();
+      syncDocumentAttributes();
+      requestAnimationFrame(updateA4Meter);
+    });
+    themeGroup.appendChild(scaleSlider);
+
+    // QR Code Toggle
+    const qrBtn = el(
+      'button',
+      `preset-chip ${state.showQr ? 'active' : ''}`,
+      state.showQr ? '📱 QR ✓' : '📱 QR'
+    );
+    qrBtn.type = 'button';
+    qrBtn.setAttribute('data-qr-toggle', '1');
+    qrBtn.title = lang === 'ka' ? 'ბეჭდური QR კოდის ჩვენება' : 'Show printable QR code';
+    qrBtn.addEventListener('click', () => {
+      state.showQr = !state.showQr;
+      persistState();
+      renderAll();
+    });
+    themeGroup.appendChild(qrBtn);
+
+    // Signature Upload / Clear
+    const existingSig = loadSignatureData();
+    const sigFileInput = document.createElement('input');
+    sigFileInput.type = 'file';
+    sigFileInput.accept = 'image/*';
+    sigFileInput.hidden = true;
+    sigFileInput.addEventListener('change', async () => {
+      const f = sigFileInput.files?.[0];
+      if (!f) return;
+      try {
+        const dataUrl = await resizeImageToDataUrl(f, 340);
+        saveSignatureData(dataUrl);
+        renderAll();
+      } catch {}
+    });
+    themeGroup.appendChild(sigFileInput);
+
+    const sigBtn = el(
+      'button',
+      `preset-chip ${existingSig ? 'active' : ''}`,
+      existingSig
+        ? lang === 'ka'
+          ? '✍️ ხელმოწერა ×'
+          : '✍️ Clear Sign'
+        : lang === 'ka'
+          ? '✍️ ხელმოწერა'
+          : '✍️ Signature'
+    );
+    sigBtn.type = 'button';
+    sigBtn.setAttribute('data-signature-btn', '1');
+    sigBtn.addEventListener('click', () => {
+      if (loadSignatureData()) {
+        saveSignatureData('');
+        renderAll();
+      } else {
+        sigFileInput.click();
+      }
+    });
+    themeGroup.appendChild(sigBtn);
+
     styleRow.appendChild(themeGroup);
 
     // Rich Text Formatting Group (Bold, Italic, Underline, Link, Unlink)
@@ -1444,6 +1700,165 @@ export function initCVBuilder(): void {
       inner.appendChild(drawer);
     }
 
+    // =========================================================================
+    // DRAWER C: AI REWRITE ASSISTANT (Prompt Copy + Optional Gemini API)
+    // =========================================================================
+    if (activeDrawer === 'ai') {
+      const drawer = el('div', 'studio-drawer');
+      drawer.appendChild(
+        el(
+          'h3',
+          'drawer-title',
+          lang === 'ka'
+            ? '✨ AI გადაწერის დამხმარე (პრომპტი ან პირადი Gemini API)'
+            : '✨ AI Rewrite Assistant (Copy Prompt or Personal Gemini API)'
+        )
+      );
+
+      const apiRow = el('div', 'matcher-inputs-row');
+      const keyInput = document.createElement('input');
+      keyInput.type = 'password';
+      keyInput.className = 'studio-input';
+      keyInput.placeholder =
+        lang === 'ka'
+          ? 'სურვილისამებრ: Gemini API Key (ინახება მხოლოდ ამ ბრაუზერში)'
+          : 'Optional: Gemini API Key (stored only in this browser)';
+      try {
+        keyInput.value = localStorage.getItem(STORAGE_GEMINI_KEY) || '';
+      } catch {}
+      keyInput.addEventListener('change', () => {
+        try {
+          localStorage.setItem(STORAGE_GEMINI_KEY, keyInput.value.trim());
+        } catch {}
+      });
+
+      const copyPromptBtn = el(
+        'button',
+        'btn',
+        lang === 'ka' ? '📋 პრომპტის კოპირება' : '📋 Copy AI Prompt'
+      );
+      copyPromptBtn.type = 'button';
+      copyPromptBtn.setAttribute('data-ai-copy-prompt', '1');
+
+      const runAiBtn = el(
+        'button',
+        'btn btn-primary',
+        aiLoading
+          ? lang === 'ka'
+            ? '⏳ მუშავდება…'
+            : '⏳ Generating…'
+          : lang === 'ka'
+            ? '✨ AI გადაწერა'
+            : '✨ Rewrite with Gemini'
+      );
+      runAiBtn.type = 'button';
+      runAiBtn.disabled = aiLoading;
+      runAiBtn.setAttribute('data-ai-run', '1');
+
+      apiRow.appendChild(keyInput);
+      apiRow.appendChild(copyPromptBtn);
+      apiRow.appendChild(runAiBtn);
+      drawer.appendChild(apiRow);
+
+      const briefArea = document.createElement('textarea');
+      briefArea.className = 'studio-textarea';
+      briefArea.rows = 3;
+      briefArea.placeholder =
+        lang === 'ka'
+          ? 'ჩასვით ვაკანსიის, გრანტის ან ტენდერის ტექსტი…'
+          : 'Paste target vacancy, grant, or tender requirements…';
+      briefArea.value = aiBriefText || matcherText;
+      briefArea.addEventListener('input', () => {
+        aiBriefText = briefArea.value;
+      });
+      drawer.appendChild(briefArea);
+
+      copyPromptBtn.addEventListener('click', async () => {
+        const prompt = buildTailoredAiPrompt({
+          lang,
+          docMode: state.docMode,
+          targetText: aiBriefText || matcherText,
+          currentTitle: cv.headline,
+          currentSummary: cv.summary,
+        });
+        try {
+          await navigator.clipboard.writeText(prompt);
+          copyPromptBtn.textContent = lang === 'ka' ? '✓ დაკოპირდა' : '✓ Copied';
+        } catch {}
+      });
+
+      runAiBtn.addEventListener('click', async () => {
+        const key = keyInput.value.trim();
+        try {
+          if (key) localStorage.setItem(STORAGE_GEMINI_KEY, key);
+        } catch {}
+        const prompt = buildTailoredAiPrompt({
+          lang,
+          docMode: state.docMode,
+          targetText: aiBriefText || matcherText,
+          currentTitle: cv.headline,
+          currentSummary: cv.summary,
+        });
+        aiLoading = true;
+        aiError = '';
+        renderEditorBar();
+        const res = await runGeminiRewrite(key, prompt);
+        aiLoading = false;
+        if (res.ok) {
+          aiResult = res;
+        } else {
+          aiError =
+            res.error === 'missing_key'
+              ? lang === 'ka'
+                ? 'ჩასვით Gemini API Key ან გამოიყენეთ „📋 პრომპტის კოპირება“.'
+                : 'Enter a Gemini API Key or use "📋 Copy AI Prompt" for free.'
+              : `${lang === 'ka' ? 'შეცდომა:' : 'Error:'} ${res.error}`;
+        }
+        renderEditorBar();
+      });
+
+      if (aiError) {
+        drawer.appendChild(el('p', 'editor-hint', aiError));
+      }
+
+      if (aiResult && aiResult.ok) {
+        const preview = el('div', 'matcher-result-box');
+        if (aiResult.summary) {
+          preview.appendChild(el('p', 'summary-text', `Summary: ${aiResult.summary}`));
+        }
+        if (aiResult.coverLetterIntro) {
+          preview.appendChild(
+            el('p', 'summary-text', `Intro: ${aiResult.coverLetterIntro}`)
+          );
+        }
+        const applyAiBtn = el(
+          'button',
+          'btn btn-primary',
+          lang === 'ka'
+            ? '✓ ჩასმა CV-სა და სამოტივაციოში'
+            : '✓ Apply to CV & Cover Letter'
+        );
+        applyAiBtn.type = 'button';
+        applyAiBtn.addEventListener('click', () => {
+          if (aiResult?.summary) {
+            cv.summary = aiResult.summary;
+          }
+          if (aiResult?.bullets && aiResult.bullets.length && cv.experience[0]) {
+            cv.experience[0].highlights = aiResult.bullets;
+          }
+          if (aiResult?.coverLetterIntro && cv.coverLetter.paragraphs.length) {
+            cv.coverLetter.paragraphs[0] = aiResult.coverLetterIntro;
+          }
+          persistState();
+          renderAll();
+        });
+        preview.appendChild(applyAiBtn);
+        drawer.appendChild(preview);
+      }
+
+      inner.appendChild(drawer);
+    }
+
     editorBarEl.replaceChildren(inner);
   };
 
@@ -1600,6 +2015,17 @@ export function initCVBuilder(): void {
         cl.closing = v;
       }
     );
+    const sigDataUrl = loadSignatureData();
+    if (sigDataUrl) {
+      const sigImg = document.createElement('img');
+      sigImg.src = sigDataUrl;
+      sigImg.alt = cl.signature;
+      sigImg.className = 'signature-img';
+      signWrap.appendChild(closingEl);
+      signWrap.appendChild(sigImg);
+    } else {
+      signWrap.appendChild(closingEl);
+    }
     const sigEl = el('p', 'cl-signature');
     makeEditable(
       sigEl,
@@ -1608,8 +2034,17 @@ export function initCVBuilder(): void {
         cl.signature = v;
       }
     );
-    signWrap.appendChild(closingEl);
     signWrap.appendChild(sigEl);
+
+    if (state.showQr) {
+      const qrWrap = el('div', 'qr-box qr-box-inline');
+      const qrTargetUrl =
+        state.qrTarget === 'linkedin' ? meta.linkedinUrl : meta.siteUrl;
+      void generateQrSvg(qrTargetUrl).then((svg) => {
+        if (svg) qrWrap.innerHTML = svg;
+      });
+      signWrap.appendChild(qrWrap);
+    }
     sheet.appendChild(signWrap);
 
     rootEl.replaceChildren(sheet);
@@ -1858,6 +2293,26 @@ export function initCVBuilder(): void {
           contactList.appendChild(li);
         }
         contactCard.appendChild(contactList);
+
+        if (state.showQr) {
+          const qrBox = el('div', 'qr-box');
+          const qrSvgHolder = el('div', 'qr-svg-holder');
+          const qrTargetUrl =
+            state.qrTarget === 'linkedin' ? meta.linkedinUrl : meta.siteUrl;
+          void generateQrSvg(qrTargetUrl).then((svg) => {
+            if (svg) qrSvgHolder.innerHTML = svg;
+          });
+          qrBox.appendChild(qrSvgHolder);
+          qrBox.appendChild(
+            el(
+              'span',
+              'qr-caption',
+              state.qrTarget === 'linkedin' ? 'LinkedIn' : 'bekagelashvili.github.io'
+            )
+          );
+          contactCard.appendChild(qrBox);
+        }
+
         sidebar.appendChild(contactCard);
       }
 
@@ -3204,11 +3659,118 @@ export function initCVBuilder(): void {
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
+
+      if (docData.autoSumTable) {
+        const currSymbol =
+          docData.currency === 'EUR' ? '€' : docData.currency === 'USD' ? '$' : '₾';
+        const subtotal = docData.tableRows.reduce((acc, r) => {
+          const parsed = parseFloat(String(r.amount || '').replace(/[^0-9.-]/g, ''));
+          return acc + (Number.isFinite(parsed) ? parsed : 0);
+        }, 0);
+        const vatAmount = docData.includeVat ? subtotal * 0.18 : 0;
+        const grandTotal = subtotal + vatAmount;
+        const fmtMoney = (n: number): string =>
+          `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currSymbol}`;
+
+        const tfoot = el('tfoot');
+        if (docData.includeVat) {
+          const trSub = el('tr', 'table-totals-row');
+          trSub.appendChild(el('td', '', lang === 'ka' ? 'ჯამი (დღგ-ს გარეშე)' : 'Subtotal (excl. VAT)'));
+          trSub.appendChild(el('td', '', ''));
+          trSub.appendChild(el('td', '', fmtMoney(subtotal)));
+          if (editMode) trSub.appendChild(el('td', 'no-print', ''));
+          tfoot.appendChild(trSub);
+
+          const trVat = el('tr', 'table-totals-row');
+          trVat.appendChild(el('td', '', lang === 'ka' ? 'დღგ (18%)' : 'VAT (18%)'));
+          trVat.appendChild(el('td', '', '18%'));
+          trVat.appendChild(el('td', '', fmtMoney(vatAmount)));
+          if (editMode) trVat.appendChild(el('td', 'no-print', ''));
+          tfoot.appendChild(trVat);
+        }
+
+        const trTot = el('tr', 'table-totals-row table-grand-total');
+        trTot.appendChild(el('td', '', lang === 'ka' ? 'სულ ჯამი' : 'Grand Total'));
+        trTot.appendChild(el('td', '', docData.currency || 'GEL'));
+        trTot.appendChild(el('td', '', fmtMoney(grandTotal)));
+        if (editMode) trTot.appendChild(el('td', 'no-print', ''));
+        tfoot.appendChild(trTot);
+        table.appendChild(tfoot);
+
+        if (studioUnlocked) {
+          const calcBar = el('div', 'table-calc-bar no-print');
+          for (const code of ['GEL', 'EUR', 'USD'] as const) {
+            const cBtn = el(
+              'button',
+              `preset-chip ${(docData.currency || 'GEL') === code ? 'active' : ''}`,
+              code === 'GEL' ? '₾ GEL' : code === 'EUR' ? '€ EUR' : '$ USD'
+            );
+            cBtn.type = 'button';
+            cBtn.addEventListener('click', () => {
+              docData.currency = code;
+              persistState();
+              renderAll();
+            });
+            calcBar.appendChild(cBtn);
+          }
+          const vatBtn = el(
+            'button',
+            `preset-chip ${docData.includeVat ? 'active' : ''}`,
+            lang === 'ka' ? '+ დღგ 18%' : '+ 18% VAT'
+          );
+          vatBtn.type = 'button';
+          vatBtn.addEventListener('click', () => {
+            docData.includeVat = !docData.includeVat;
+            persistState();
+            renderAll();
+          });
+          calcBar.appendChild(vatBtn);
+          tblWrap.appendChild(calcBar);
+        }
+      }
+
       tblWrap.appendChild(table);
       sheet.appendChild(tblWrap);
     }
 
+    // Pre-Send Attachments Checklist (non-printing)
+    if (docData.checklist && docData.checklist.length > 0) {
+      const chkBox = el('section', 'checklist-box no-print');
+      chkBox.appendChild(
+        el(
+          'h3',
+          'canvas-heading',
+          lang === 'ka' ? '☑️ გაგზავნამდე დანართების ჩეკლისტი' : '☑️ Pre-Send Attachments Checklist'
+        )
+      );
+      const chkList = el('div', 'checklist-items');
+      docData.checklist.forEach((item) => {
+        const row = el('label', `checklist-item ${item.checked ? 'is-checked' : ''}`);
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = item.checked;
+        cb.addEventListener('change', () => {
+          item.checked = cb.checked;
+          persistState();
+          renderAll();
+        });
+        row.appendChild(cb);
+        row.appendChild(el('span', '', item.label));
+        chkList.appendChild(row);
+      });
+      chkBox.appendChild(chkList);
+      sheet.appendChild(chkBox);
+    }
+
     const foot = el('footer', 'cl-footer');
+    const canvasSig = loadSignatureData();
+    if (canvasSig) {
+      const sigImg = document.createElement('img');
+      sigImg.src = canvasSig;
+      sigImg.alt = docData.footerSign;
+      sigImg.className = 'signature-img';
+      foot.appendChild(sigImg);
+    }
     const signP = el('p', 'cl-signature');
     makeEditable(
       signP,
@@ -3283,11 +3845,78 @@ export function initCVBuilder(): void {
       exportElementAsWordDoc(rootEl, 'Beka_Gelashvili_CV');
     });
 
+    const syncSaveBtn = el(
+      'button',
+      'btn',
+      lang === 'ka' ? '☁️ Drive Sync ↑ შენახვა' : '☁️ Drive Sync ↑ Save'
+    );
+    syncSaveBtn.type = 'button';
+    syncSaveBtn.setAttribute('data-drive-sync-save', '1');
+    syncSaveBtn.addEventListener('click', async () => {
+      const url = whInput.value.trim();
+      if (!url) return;
+      try {
+        localStorage.setItem(STORAGE_WEBHOOK_KEY, url);
+      } catch {}
+      syncSaveBtn.textContent = '⏳…';
+      const ok = await syncSaveToDrive(url, {
+        state,
+        savedVersions,
+        applications,
+      });
+      syncSaveBtn.textContent = ok
+        ? lang === 'ka'
+          ? '✓ Drive-ში შენახულია'
+          : '✓ Synced to Drive'
+        : '⚠️ Error';
+    });
+
+    const syncLoadBtn = el(
+      'button',
+      'btn',
+      lang === 'ka' ? '☁️ Drive Sync ↓ ჩატვირთვა' : '☁️ Drive Sync ↓ Load'
+    );
+    syncLoadBtn.type = 'button';
+    syncLoadBtn.setAttribute('data-drive-sync-load', '1');
+    syncLoadBtn.addEventListener('click', async () => {
+      const url = whInput.value.trim();
+      if (!url) return;
+      syncLoadBtn.textContent = '⏳…';
+      const res = await syncLoadFromDrive(url);
+      if (res.ok && res.state && typeof res.state === 'object') {
+        const bundle = res.state as {
+          state?: BuilderState;
+          savedVersions?: SavedVersion[];
+          applications?: ApplicationLogEntry[];
+        };
+        if (bundle.state) {
+          state = refreshStateSchemas(bundle.state);
+          persistState();
+        }
+        if (Array.isArray(bundle.savedVersions)) {
+          savedVersions = bundle.savedVersions;
+          persistVersions();
+        }
+        if (Array.isArray(bundle.applications)) {
+          applications = bundle.applications;
+          persistApplications();
+        }
+        syncLoadBtn.textContent =
+          lang === 'ka' ? '✓ ჩაიტვირთა' : '✓ Loaded from Drive';
+        renderAll();
+      } else {
+        syncLoadBtn.textContent =
+          lang === 'ka' ? '⚠️ ფაილი ვერ მოიძებნა' : '⚠️ Not found';
+      }
+    });
+
     const showCodeBtn = el('button', 'btn', hubUi.showScriptBtn);
     showCodeBtn.type = 'button';
 
     gdRow.appendChild(whInput);
     gdRow.appendChild(saveWhBtn);
+    gdRow.appendChild(syncSaveBtn);
+    gdRow.appendChild(syncLoadBtn);
     gdRow.appendChild(dlDocBtn);
     gdRow.appendChild(showCodeBtn);
     gdCard.appendChild(gdRow);
@@ -3374,6 +4003,7 @@ export function initCVBuilder(): void {
     } else {
       renderCV();
     }
+    requestAnimationFrame(updateA4Meter);
   };
 
   // Unlock gestures: Cmd/Ctrl + Shift + E OR triple-clicking "BG" monogram
@@ -3386,6 +4016,24 @@ export function initCVBuilder(): void {
         localStorage.setItem(STORAGE_UNLOCK_KEY, '1');
       } catch {}
       renderAll();
+      return;
+    }
+
+    if (studioUnlocked && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      const active = document.activeElement;
+      const inEditable =
+        active instanceof HTMLElement &&
+        (active.isContentEditable ||
+          active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA');
+      if (!inEditable) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          redoState();
+        } else {
+          undoState();
+        }
+      }
     }
   });
 
@@ -3420,6 +4068,11 @@ export function initCVBuilder(): void {
     state.docMode = state.docMode === 'cv' ? 'cover-letter' : 'cv';
     persistState();
     renderAll();
+  });
+
+  topExportDocBtn?.addEventListener('click', () => {
+    if (!studioUnlocked) return;
+    exportElementAsWordDoc(rootEl, `Beka_Gelashvili_${state.docMode}`);
   });
 
   langToggleBtn?.addEventListener('click', () => {

@@ -29,6 +29,12 @@ export interface TableLineItem {
   amount: string;
 }
 
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  checked: boolean;
+}
+
 export interface CanvasDocumentData {
   badge: string;
   title: string;
@@ -40,6 +46,10 @@ export interface CanvasDocumentData {
   tableHeaders: [string, string, string];
   tableRows: TableLineItem[];
   showTable: boolean;
+  autoSumTable?: boolean;
+  currency?: 'GEL' | 'EUR' | 'USD';
+  includeVat?: boolean;
+  checklist?: ChecklistItem[];
   footerSign: string;
 }
 
@@ -96,11 +106,40 @@ export interface WorkspacesLocalizedBundle {
 
 export const APPS_SCRIPT_WEBHOOK_CODE = `// Google Apps Script — Paste at https://script.google.com (New Project)
 // Deploy -> New deployment -> Web app -> Execute as: Me -> Who has access: Anyone
-function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
+function getOrCreateStudioFolder() {
   var folderName = "Beka_CV_Studio_Exports";
   var folders = DriveApp.getFoldersByName(folderName);
-  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+}
+
+function doGet(e) {
+  var folder = getOrCreateStudioFolder();
+  var files = folder.getFilesByName("Beka_CV_Studio_Sync.json");
+  if (!files.hasNext()) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "no_sync_file" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  var content = files.next().getBlob().getDataAsString("UTF-8");
+  return ContentService.createTextOutput(content)
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var folder = getOrCreateStudioFolder();
+
+  if (data.action === "sync_save") {
+    var syncName = "Beka_CV_Studio_Sync.json";
+    var existing = folder.getFilesByName(syncName);
+    var payloadStr = JSON.stringify({ ok: true, savedAt: new Date().toISOString(), state: data.state });
+    if (existing.hasNext()) {
+      existing.next().setContent(payloadStr);
+    } else {
+      folder.createFile(syncName, payloadStr, MimeType.PLAIN_TEXT);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: "sync_save" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 
   var docTitle = (data.title || "Beka_Document") + " — " + new Date().toISOString().slice(0, 10);
   var doc = DocumentApp.create(docTitle);
@@ -175,6 +214,13 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
         { id: 'yr-3', item: 'Sunny House / UNDP (ქობულეთი)', details: 'პროგრამის კოორდინატორი და ტრენერი', amount: '2022 – 2023' },
       ],
       showTable: true,
+      autoSumTable: false,
+      checklist: [
+        { id: 'yc-1', label: 'Youthpass სერტიფიკატები (სულ 4 ცალი / ID კოდებით)', checked: true },
+        { id: 'yc-2', label: 'მოქმედი პასპორტი და ევროპული სამოგზაურო დაზღვევა', checked: false },
+        { id: 'yc-3', label: 'აჭარის სკაუტური ორგანიზაციის / UNDP რეკომენდაცია', checked: false },
+        { id: 'yc-4', label: 'მოტივაციის ტექსტი მორგებული კონკრეტულ პროექტზე', checked: false },
+      ],
       footerSign: 'ბექა გელაშვილი · Youthpass & Erasmus+ Portfolio',
     },
     grantsTemplate: {
@@ -208,11 +254,20 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableTitle: 'საორიენტაციო ბიუჯეტი',
       tableHeaders: ['ხარჯის კატეგორია', 'აღწერა / დასაბუთება', 'თანხა (GEL / EUR)'],
       tableRows: [
-        { id: 'gb-1', item: 'აღჭურვილობა / ტექნიკური ბაზა', details: 'ძირითადი ინვენტარი და ციფრული ხელსაწყოები', amount: '0.00' },
-        { id: 'gb-2', item: 'ციფრული პლატფორმა და მარკეტინგი', details: 'ვებ-გამართვა, ვიდეო/დრონ კონტენტი, რეკლამა', amount: '0.00' },
-        { id: 'gb-3', item: 'თანამონაწილეობა / სულ', details: 'საგრანტო მოთხოვნა + საკუთარი წვლილი', amount: '0.00' },
+        { id: 'gb-1', item: 'აღჭურვილობა / ტექნიკური ბაზა', details: 'ძირითადი ინვენტარი და ციფრული ხელსაწყოები', amount: '4500' },
+        { id: 'gb-2', item: 'ციფრული პლატფორმა და მარკეტინგი', details: 'ვებ-გამართვა, ვიდეო/დრონ კონტენტი, რეკლამა', amount: '2500' },
       ],
       showTable: true,
+      autoSumTable: true,
+      currency: 'GEL',
+      includeVat: false,
+      checklist: [
+        { id: 'gc-1', label: 'აპოსტილიანი ბაკალავრის და ბსუ-ს დიპლომების PDF', checked: true },
+        { id: 'gc-2', label: 'მცირე მეწარმის სტატუსის ცნობა (rs.ge)', checked: false },
+        { id: 'gc-3', label: 'საქართველოს ბანკის რეკომენდაცია (#28/1347)', checked: true },
+        { id: 'gc-4', label: '„AI vs Sapiens“ (2023) და EBRD / Erasmus+ სერტიფიკატები', checked: false },
+        { id: 'gc-5', label: 'დეტალური ბიუჯეტი და თანამონაწილეობის დასაბუთება', checked: false },
+      ],
       footerSign: 'განმცხადებელი: ბექა გელაშვილი',
     },
     grantsBlank: {
@@ -232,6 +287,9 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableHeaders: ['დასახელება', 'აღწერა', 'თანხა'],
       tableRows: [{ id: 'gb-b1', item: 'პუნქტი 1', details: 'აღწერა', amount: '0.00' }],
       showTable: false,
+      autoSumTable: true,
+      currency: 'GEL',
+      includeVat: false,
       footerSign: 'ბექა გელაშვილი',
     },
     tendersTemplate: {
@@ -260,10 +318,19 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableTitle: 'ხარჯთაღრიცხვა / ფასების ცხრილი',
       tableHeaders: ['მომსახურების დასახელება', 'რაოდენობა / ერთეული', 'ღირებულება (GEL)'],
       tableRows: [
-        { id: 'tb-1', item: 'მომსახურების პაკეტი 1', details: '1 კომპლექტი', amount: '0.00' },
-        { id: 'tb-2', item: 'ჯამური ღირებულება', details: 'საქართველოს კანონმდებლობით გათვალისწინებული გადასახადების ჩათვლით', amount: '0.00' },
+        { id: 'tb-1', item: 'მომსახურების პაკეტი 1', details: '1 კომპლექტი', amount: '3000' },
+        { id: 'tb-2', item: 'ლოჯისტიკა და ადმინისტრირება', details: 'სრული ციკლი', amount: '1200' },
       ],
       showTable: true,
+      autoSumTable: true,
+      currency: 'GEL',
+      includeVat: true,
+      checklist: [
+        { id: 'tc-1', label: 'მცირე მეწარმის / საგადასახადო რეგისტრაციის ამონაწერი (rs.ge)', checked: false },
+        { id: 'tc-2', label: 'შესრულებული ანალოგიური პროექტების მიღება-ჩაბარების აქტები', checked: false },
+        { id: 'tc-3', label: 'GMGA გიდის / დაცული ტერიტორიების / დრონის სერტიფიკატები (საჭიროებისამებრ)', checked: false },
+        { id: 'tc-4', label: 'ხელმოწერილი ტექნიკური და ფასების წინადადება (დღგ-ს გათვალისწინებით)', checked: false },
+      ],
       footerSign: 'უფლებამოსილი პირი: ბექა გელაშვილი',
     },
     tendersBlank: {
@@ -430,6 +497,13 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
         { id: 'yr-3', item: 'Sunny House / UNDP (Kobuleti)', details: 'Program Coordinator & Trainer', amount: '2022 – 2023' },
       ],
       showTable: true,
+      autoSumTable: false,
+      checklist: [
+        { id: 'yc-1', label: '4 Youthpass Certificates (with ID references)', checked: true },
+        { id: 'yc-2', label: 'Valid Passport & Travel Insurance', checked: false },
+        { id: 'yc-3', label: 'Endorsement from Ajara Scout Org / UNDP', checked: false },
+        { id: 'yc-4', label: 'Project-specific motivation paragraph tailored', checked: false },
+      ],
       footerSign: 'Beka Gelashvili · Youthpass & Erasmus+ Portfolio',
     },
     grantsTemplate: {
@@ -463,11 +537,20 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableTitle: 'Indicative Budget Summary',
       tableHeaders: ['Budget Category', 'Description / Justification', 'Amount (EUR / GEL)'],
       tableRows: [
-        { id: 'gb-1', item: 'Equipment & Technical Assets', details: 'Core field or digital hardware', amount: '0.00' },
-        { id: 'gb-2', item: 'Digital Platform & Outreach', details: 'Web systems, media production, distribution', amount: '0.00' },
-        { id: 'gb-3', item: 'Total / Co-financing', details: 'Grant requested + applicant contribution', amount: '0.00' },
+        { id: 'gb-1', item: 'Equipment & Technical Assets', details: 'Core field or digital hardware', amount: '4500' },
+        { id: 'gb-2', item: 'Digital Platform & Outreach', details: 'Web systems, media production, distribution', amount: '2500' },
       ],
       showTable: true,
+      autoSumTable: true,
+      currency: 'EUR',
+      includeVat: false,
+      checklist: [
+        { id: 'gc-1', label: 'Apostilled Bachelor & BSU Design Diplomas (PDF)', checked: true },
+        { id: 'gc-2', label: 'Registered Small Business Certificate (rs.ge)', checked: false },
+        { id: 'gc-3', label: 'Bank of Georgia Recommendation Letter (#28/1347)', checked: true },
+        { id: 'gc-4', label: '"AI vs Sapiens" (2023) & EBRD / Erasmus+ Award Proof', checked: false },
+        { id: 'gc-5', label: 'Itemized Budget & Co-financing Justification', checked: false },
+      ],
       footerSign: 'Applicant: Beka Gelashvili',
     },
     grantsBlank: {
@@ -487,6 +570,9 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableHeaders: ['Item', 'Description', 'Amount'],
       tableRows: [{ id: 'gb-b1', item: 'Item 1', details: 'Details', amount: '0.00' }],
       showTable: false,
+      autoSumTable: true,
+      currency: 'EUR',
+      includeVat: false,
       footerSign: 'Beka Gelashvili',
     },
     tendersTemplate: {
@@ -515,10 +601,19 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       tableTitle: 'Financial Schedule / Bill of Quantities',
       tableHeaders: ['Deliverable / Service', 'Quantity / Unit', 'Total Price (GEL)'],
       tableRows: [
-        { id: 'tb-1', item: 'Service Package 1', details: '1 Lot', amount: '0.00' },
-        { id: 'tb-2', item: 'Grand Total', details: 'Inclusive of all applicable taxes', amount: '0.00' },
+        { id: 'tb-1', item: 'Service Package 1', details: '1 Lot', amount: '3000' },
+        { id: 'tb-2', item: 'Logistics & Coordination', details: 'Full delivery cycle', amount: '1200' },
       ],
       showTable: true,
+      autoSumTable: true,
+      currency: 'GEL',
+      includeVat: true,
+      checklist: [
+        { id: 'tc-1', label: 'Small Business / Tax Registration Extract (rs.ge)', checked: false },
+        { id: 'tc-2', label: 'Past Performance Acceptance Certificates', checked: false },
+        { id: 'tc-3', label: 'GMGA Guide / Protected Areas / UAV Certificates (if applicable)', checked: false },
+        { id: 'tc-4', label: 'Signed Technical & Financial Proposal (with VAT check)', checked: false },
+      ],
       footerSign: 'Authorized Signatory: Beka Gelashvili',
     },
     tendersBlank: {

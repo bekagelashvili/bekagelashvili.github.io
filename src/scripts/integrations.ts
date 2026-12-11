@@ -121,6 +121,7 @@ export async function pushToGoogleDocsWebhook(
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
+        action: 'create_doc',
         title,
         plainText,
         timestamp: new Date().toISOString(),
@@ -129,5 +130,52 @@ export async function pushToGoogleDocsWebhook(
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function syncSaveToDrive(
+  webhookUrl: string,
+  stateBundle: unknown
+): Promise<boolean> {
+  try {
+    await fetch(webhookUrl.trim(), {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'sync_save',
+        state: stateBundle,
+        timestamp: new Date().toISOString(),
+      }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLoadFromDrive(
+  webhookUrl: string
+): Promise<{ ok: boolean; state?: unknown; savedAt?: string; error?: string }> {
+  try {
+    const res = await fetch(webhookUrl.trim(), { method: 'GET' });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const json = (await res.json()) as {
+      ok?: boolean;
+      state?: unknown;
+      savedAt?: string;
+      error?: string;
+    };
+    if (!json || !json.ok || !json.state) {
+      return { ok: false, error: json?.error || 'empty_sync_file' };
+    }
+    return { ok: true, state: json.state, savedAt: json.savedAt };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'cors_or_network_error',
+    };
   }
 }

@@ -1839,3 +1839,153 @@ html[data-density='compact'] .cert-item {
     display: none;
   }
 }
+
+/* ==========================================================================
+   V3 Enhancements: A4 Meter, Scale, Signature, QR, Table Totals & Checklist
+   ========================================================================== */
+#cv-root {
+  position: relative;
+  zoom: var(--cv-scale, 1);
+}
+
+.a4-meter {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.a4-meter-ok {
+  border-color: rgba(29, 78, 63, 0.35);
+  background: rgba(29, 78, 63, 0.1);
+  color: var(--accent);
+}
+
+.a4-meter-warn {
+  border-color: rgba(180, 100, 20, 0.45);
+  background: rgba(180, 100, 20, 0.12);
+  color: #b45309;
+}
+
+.a4-guide-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed rgba(180, 83, 9, 0.65);
+  pointer-events: none;
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+}
+
+.a4-guide-label {
+  margin-top: -0.65rem;
+  background: var(--bg);
+  color: #b45309;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(180, 83, 9, 0.5);
+}
+
+.signature-img {
+  display: block;
+  max-height: 54px;
+  max-width: 190px;
+  object-fit: contain;
+  margin: 0.35rem 0 0.2rem;
+}
+
+.qr-box {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.qr-box-inline {
+  border-top: none;
+  margin-top: 0.6rem;
+  padding-top: 0;
+}
+
+.qr-svg-holder svg,
+.qr-box svg {
+  display: block;
+  width: 68px;
+  height: 68px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+.qr-caption {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.table-calc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.table-totals-row td {
+  font-weight: 600;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+}
+
+.table-grand-total td {
+  font-weight: 700;
+  color: var(--accent);
+  border-top: 2px solid var(--accent);
+}
+
+.checklist-box {
+  margin-top: 1.2rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border);
+  background: var(--surface-2);
+}
+
+.checklist-items {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.checklist-item.is-checked span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+@media print {
+  .a4-guide-line,
+  .checklist-box,
+  .table-calc-bar {
+    display: none !important;
+  }
+}

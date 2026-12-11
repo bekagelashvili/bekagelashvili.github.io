@@ -159,56 +159,64 @@ const masterDataJson = JSON.stringify({
                           </a>
                         </li>
                       )}
-                      <li class="contact-item">
-                        <span class="contact-label">{cv.emailLabel}</span>
-                        <div class="contact-value-row">
-                          <a class="contact-link" href={`mailto:${profileMeta.email}`}>
-                            {profileMeta.email}
-                          </a>
-                          <button
-                            type="button"
-                            class="copy-btn no-print"
-                            data-copy-email={profileMeta.email}
-                            data-default-label={cv.copyEmailLabel}
-                            data-copied-label={cv.copiedEmailLabel}
+                      {!cv.hideEmail && (
+                        <li class="contact-item">
+                          <span class="contact-label">{cv.emailLabel}</span>
+                          <div class="contact-value-row">
+                            <a class="contact-link" href={`mailto:${profileMeta.email}`}>
+                              {profileMeta.email}
+                            </a>
+                            <button
+                              type="button"
+                              class="copy-btn no-print"
+                              data-copy-email={profileMeta.email}
+                              data-default-label={cv.copyEmailLabel}
+                              data-copied-label={cv.copiedEmailLabel}
+                            >
+                              {cv.copyEmailLabel}
+                            </button>
+                          </div>
+                        </li>
+                      )}
+                      {!cv.hideLinkedin && (
+                        <li class="contact-item">
+                          <span class="contact-label">{cv.linkedinLabel}</span>
+                          <a
+                            class="contact-link"
+                            href={profileMeta.linkedinUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                           >
-                            {cv.copyEmailLabel}
-                          </button>
-                        </div>
-                      </li>
-                      <li class="contact-item">
-                        <span class="contact-label">{cv.linkedinLabel}</span>
-                        <a
-                          class="contact-link"
-                          href={profileMeta.linkedinUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {profileMeta.linkedinHandle} ↗
-                        </a>
-                      </li>
-                      <li class="contact-item">
-                        <span class="contact-label">{cv.githubLabel}</span>
-                        <a
-                          class="contact-link"
-                          href={profileMeta.githubUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {profileMeta.githubHandle} ↗
-                        </a>
-                      </li>
-                      <li class="contact-item">
-                        <span class="contact-label">{cv.websiteLabel}</span>
-                        <a
-                          class="contact-link"
-                          href={profileMeta.siteUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          bekagelashvili.github.io ↗
-                        </a>
-                      </li>
+                            {profileMeta.linkedinHandle} ↗
+                          </a>
+                        </li>
+                      )}
+                      {!cv.hideGithub && (
+                        <li class="contact-item">
+                          <span class="contact-label">{cv.githubLabel}</span>
+                          <a
+                            class="contact-link"
+                            href={profileMeta.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {profileMeta.githubHandle} ↗
+                          </a>
+                        </li>
+                      )}
+                      {!cv.hideWebsite && (
+                        <li class="contact-item">
+                          <span class="contact-label">{cv.websiteLabel}</span>
+                          <a
+                            class="contact-link"
+                            href={profileMeta.siteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            bekagelashvili.github.io ↗
+                          </a>
+                        </li>
+                      )}
                     </ul>
                   </section>
 

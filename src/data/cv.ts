@@ -192,6 +192,10 @@ export interface LocalizedCV {
   availability: string;
   location: string;
   hidePhone?: boolean;
+  hideEmail?: boolean;
+  hideLinkedin?: boolean;
+  hideGithub?: boolean;
+  hideWebsite?: boolean;
   hiddenSections?: Partial<Record<SectionKey, boolean>>;
   summaryTitle: string;
   summary: string;

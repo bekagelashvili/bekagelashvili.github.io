@@ -542,6 +542,10 @@ export function initCVBuilder(): void {
       currentCv.summary = preset.summary;
       currentCv.hiddenSections = deepClone(preset.hiddenSections || { endorsements: true });
       currentCv.hidePhone = presetKey === 'full' ? true : false;
+      currentCv.hideEmail = false;
+      currentCv.hideLinkedin = false;
+      currentCv.hideGithub = false;
+      currentCv.hideWebsite = false;
 
       currentCv.experience = reorderByIds(
         deepClone(masterCv.experience),
@@ -1222,8 +1226,12 @@ export function initCVBuilder(): void {
     if (!cv.hidePhone || editMode) {
       headRight.appendChild(el('div', undefined, meta.phone));
     }
-    headRight.appendChild(el('div', undefined, meta.email));
-    headRight.appendChild(el('div', undefined, meta.linkedinHandle));
+    if (!cv.hideEmail || editMode) {
+      headRight.appendChild(el('div', undefined, meta.email));
+    }
+    if (!cv.hideLinkedin || editMode) {
+      headRight.appendChild(el('div', undefined, meta.linkedinHandle));
+    }
     headRight.appendChild(el('div', undefined, cv.location));
     head.appendChild(headRight);
     sheet.appendChild(head);
@@ -1467,49 +1475,122 @@ export function initCVBuilder(): void {
           contactList.appendChild(phoneLi);
         }
 
-        const emailLi = el('li', 'contact-item');
-        emailLi.appendChild(el('span', 'contact-label', cv.emailLabel));
-        const emailRow = el('div', 'contact-value-row');
-        if (editMode) {
-          const emailSpan = el('span', 'contact-link');
-          makeEditable(
-            emailSpan,
-            () => meta.email,
-            (v) => {
-              meta.email = v;
-            }
-          );
-          emailRow.appendChild(emailSpan);
-        } else {
-          const emailA = el('a', 'contact-link', meta.email);
-          emailA.href = `mailto:${meta.email}`;
-          emailRow.appendChild(emailA);
-          const copyBtn = el('button', 'copy-btn no-print', cv.copyEmailLabel);
-          copyBtn.type = 'button';
-          copyBtn.addEventListener('click', async () => {
-            try {
-              await navigator.clipboard.writeText(meta.email);
-              copyBtn.textContent = cv.copiedEmailLabel;
-              copyBtn.classList.add('copied');
-              setTimeout(() => {
-                copyBtn.textContent = cv.copyEmailLabel;
-                copyBtn.classList.remove('copied');
-              }, 1800);
-            } catch {}
-          });
-          emailRow.appendChild(copyBtn);
+        // Email
+        if (!cv.hideEmail || editMode) {
+          const emailLi = el('li', `contact-item ${cv.hideEmail ? 'item-is-hidden' : ''}`);
+          const emailLabelRow = el('div', 'contact-value-row');
+          emailLabelRow.appendChild(el('span', 'contact-label', cv.emailLabel));
+          if (editMode) {
+            const emailToggle = el(
+              'button',
+              'ctrl-btn no-print',
+              cv.hideEmail ? `🚫 ${cv.ui.togglePhoneHide}` : `👁 ${cv.ui.togglePhoneShow}`
+            );
+            emailToggle.type = 'button';
+            emailToggle.setAttribute('data-contact-toggle', 'email');
+            emailToggle.addEventListener('click', () => {
+              cv.hideEmail = !cv.hideEmail;
+              persistState();
+              renderAll();
+            });
+            emailLabelRow.appendChild(emailToggle);
+          }
+          emailLi.appendChild(emailLabelRow);
+          const emailRow = el('div', 'contact-value-row');
+          if (editMode) {
+            const emailSpan = el('span', 'contact-link');
+            makeEditable(
+              emailSpan,
+              () => meta.email,
+              (v) => {
+                meta.email = v;
+              }
+            );
+            emailRow.appendChild(emailSpan);
+          } else {
+            const emailA = el('a', 'contact-link', meta.email);
+            emailA.href = `mailto:${meta.email}`;
+            emailRow.appendChild(emailA);
+            const copyBtn = el('button', 'copy-btn no-print', cv.copyEmailLabel);
+            copyBtn.type = 'button';
+            copyBtn.addEventListener('click', async () => {
+              try {
+                await navigator.clipboard.writeText(meta.email);
+                copyBtn.textContent = cv.copiedEmailLabel;
+                copyBtn.classList.add('copied');
+                setTimeout(() => {
+                  copyBtn.textContent = cv.copyEmailLabel;
+                  copyBtn.classList.remove('copied');
+                }, 1800);
+              } catch {}
+            });
+            emailRow.appendChild(copyBtn);
+          }
+          emailLi.appendChild(emailRow);
+          contactList.appendChild(emailLi);
         }
-        emailLi.appendChild(emailRow);
-        contactList.appendChild(emailLi);
 
-        const externalLinks: Array<{ label: string; text: string; url: string }> = [
-          { label: cv.linkedinLabel, text: `${meta.linkedinHandle} ↗`, url: meta.linkedinUrl },
-          { label: cv.githubLabel, text: `${meta.githubHandle} ↗`, url: meta.githubUrl },
-          { label: cv.websiteLabel, text: 'bekagelashvili.github.io ↗', url: meta.siteUrl },
+        // LinkedIn, GitHub, Website (each individually hideable)
+        const externalLinks: Array<{
+          key: 'linkedin' | 'github' | 'website';
+          isHidden: boolean;
+          toggle: () => void;
+          label: string;
+          text: string;
+          url: string;
+        }> = [
+          {
+            key: 'linkedin',
+            isHidden: Boolean(cv.hideLinkedin),
+            toggle: () => {
+              cv.hideLinkedin = !cv.hideLinkedin;
+            },
+            label: cv.linkedinLabel,
+            text: `${meta.linkedinHandle} ↗`,
+            url: meta.linkedinUrl,
+          },
+          {
+            key: 'github',
+            isHidden: Boolean(cv.hideGithub),
+            toggle: () => {
+              cv.hideGithub = !cv.hideGithub;
+            },
+            label: cv.githubLabel,
+            text: `${meta.githubHandle} ↗`,
+            url: meta.githubUrl,
+          },
+          {
+            key: 'website',
+            isHidden: Boolean(cv.hideWebsite),
+            toggle: () => {
+              cv.hideWebsite = !cv.hideWebsite;
+            },
+            label: cv.websiteLabel,
+            text: 'bekagelashvili.github.io ↗',
+            url: meta.siteUrl,
+          },
         ];
         for (const item of externalLinks) {
-          const li = el('li', 'contact-item');
-          li.appendChild(el('span', 'contact-label', item.label));
+          if (item.isHidden && !editMode) continue;
+          const li = el('li', `contact-item ${item.isHidden ? 'item-is-hidden' : ''}`);
+          const labelRow = el('div', 'contact-value-row');
+          labelRow.appendChild(el('span', 'contact-label', item.label));
+          if (editMode) {
+            const togBtn = el(
+              'button',
+              'ctrl-btn no-print',
+              item.isHidden ? `🚫 ${cv.ui.togglePhoneHide}` : `👁 ${cv.ui.togglePhoneShow}`
+            );
+            togBtn.type = 'button';
+            togBtn.setAttribute('data-contact-toggle', item.key);
+            togBtn.addEventListener('click', () => {
+              item.toggle();
+              persistState();
+              renderAll();
+            });
+            labelRow.appendChild(togBtn);
+          }
+          li.appendChild(labelRow);
           const a = el('a', 'contact-link', item.text);
           a.href = item.url;
           a.target = '_blank';
@@ -1736,9 +1817,10 @@ export function initCVBuilder(): void {
       const parts = [
         cv.location,
         !cv.hidePhone ? meta.phone : '',
-        meta.email,
-        meta.linkedinHandle,
-        'bekagelashvili.github.io',
+        !cv.hideEmail ? meta.email : '',
+        !cv.hideLinkedin ? meta.linkedinHandle : '',
+        !cv.hideGithub ? meta.githubHandle : '',
+        !cv.hideWebsite ? 'bekagelashvili.github.io' : '',
       ].filter(Boolean);
       heroCard.appendChild(el('p', 'ats-contact-line', parts.join('  |  ')));
     }

@@ -1,17 +1,25 @@
 ---
-import { cvData, profileMeta, vacancyPresets, type Lang } from '../data/cv';
+import {
+  coverLetterTemplates,
+  cvData,
+  profileMeta,
+  vacancyPresets,
+  type Lang,
+} from '../data/cv';
 import '../styles/global.css';
 
 const langs: Lang[] = ['ka', 'en'];
 const canonicalUrl = profileMeta.siteUrl;
-const masterDataJson = JSON.stringify({ cvData, profileMeta, vacancyPresets }).replace(
-  /</g,
-  '\\u003c'
-);
+const masterDataJson = JSON.stringify({
+  cvData,
+  profileMeta,
+  vacancyPresets,
+  coverLetterTemplates,
+}).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
-<html lang="ka" data-lang="ka" data-theme="light">
+<html lang="ka" data-lang="ka" data-theme="light" data-layout="visual" data-density="normal">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -54,20 +62,30 @@ const masterDataJson = JSON.stringify({ cvData, profileMeta, vacancyPresets }).r
     <header class="topbar no-print">
       <div class="topbar-inner">
         <a class="brand" href="#top">
-          <span class="brand-mark">BG</span>
+          <span class="brand-mark" title="BG">BG</span>
           <span>bekagelashvili.github.io</span>
         </a>
 
         <div class="toolbar-actions">
           <button
+            id="doc-mode-toggle"
+            type="button"
+            class="btn"
+            hidden
+            aria-label="Switch between CV and Cover Letter"
+          >
+            {cvData.ka.ui.docModeCL}
+          </button>
+
+          <button
             id="edit-toggle"
             type="button"
             class="btn"
+            hidden
             aria-pressed="false"
-            aria-label="Toggle CV builder and inline editor"
+            aria-label="Toggle Private CV Studio"
           >
-            <span data-lang-block="ka">{cvData.ka.ui.editButton}</span>
-            <span data-lang-block="en">{cvData.en.ui.editButton}</span>
+            {cvData.ka.ui.editButton}
           </button>
 
           <button
@@ -113,7 +131,7 @@ const masterDataJson = JSON.stringify({ cvData, profileMeta, vacancyPresets }).r
                     <div class="avatar-row">
                       <img
                         class="avatar"
-                        src={profileMeta.avatarUrl}
+                        src={profileMeta.portraitUrl}
                         alt={cv.name}
                         width="68"
                         height="68"
@@ -133,12 +151,14 @@ const masterDataJson = JSON.stringify({ cvData, profileMeta, vacancyPresets }).r
                   <section class="card">
                     <h2 class="sidebar-heading">{cv.contactTitle}</h2>
                     <ul class="contact-list">
-                      <li class="contact-item">
-                        <span class="contact-label">{cv.phoneLabel}</span>
-                        <a class="contact-link" href={profileMeta.phoneHref}>
-                          {profileMeta.phone}
-                        </a>
-                      </li>
+                      {!cv.hidePhone && (
+                        <li class="contact-item">
+                          <span class="contact-label">{cv.phoneLabel}</span>
+                          <a class="contact-link" href={profileMeta.phoneHref}>
+                            {profileMeta.phone}
+                          </a>
+                        </li>
+                      )}
                       <li class="contact-item">
                         <span class="contact-label">{cv.emailLabel}</span>
                         <div class="contact-value-row">

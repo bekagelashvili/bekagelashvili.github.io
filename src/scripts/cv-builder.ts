@@ -1,11 +1,23 @@
 import type {
+  ApplicationStatus,
   CertificateCategory,
+  CoverLetterTemplateConfig,
+  CoverLetterTemplateKey,
+  DensityMode,
+  DocMode,
   Lang,
+  LayoutMode,
   LocalizedCV,
+  PhotoMode,
   PresetKey,
   SectionKey,
   VacancyPresetConfig,
 } from '../data/cv';
+import {
+  analyzeAndTailorVacancy,
+  applyCoverLetterTemplate,
+  type MatchAnalysisResult,
+} from './vacancy-matcher';
 
 interface ProfileMeta {
   phone: string;
@@ -17,12 +29,17 @@ interface ProfileMeta {
   githubHandle: string;
   siteUrl: string;
   avatarUrl: string;
+  portraitUrl: string;
 }
 
 interface MasterPayload {
   cvData: Record<Lang, LocalizedCV>;
   profileMeta: ProfileMeta;
   vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>>;
+  coverLetterTemplates: Record<
+    CoverLetterTemplateKey,
+    Record<Lang, CoverLetterTemplateConfig>
+  >;
 }
 
 interface BuilderState {
@@ -30,6 +47,11 @@ interface BuilderState {
   cvData: Record<Lang, LocalizedCV>;
   activePreset: PresetKey;
   activeVersionId: string;
+  docMode: DocMode;
+  layoutMode: LayoutMode;
+  densityMode: DensityMode;
+  photoMode: PhotoMode;
+  customPhotoDataUrl?: string;
 }
 
 interface SavedVersion {
@@ -39,8 +61,27 @@ interface SavedVersion {
   data: BuilderState;
 }
 
-const STORAGE_STATE_KEY = 'beka-cv-builder-v1';
-const STORAGE_VERSIONS_KEY = 'beka-cv-saved-versions-v1';
+interface ApplicationLogEntry {
+  id: string;
+  company: string;
+  role: string;
+  jobUrl: string;
+  dateSent: string;
+  status: ApplicationStatus;
+  snapshot: BuilderState;
+}
+
+interface FullBackupBundle {
+  kind: 'beka-cv-studio-backup-v2';
+  state: BuilderState;
+  savedVersions: SavedVersion[];
+  applications: ApplicationLogEntry[];
+}
+
+const STORAGE_STATE_KEY = 'beka-cv-builder-v2';
+const STORAGE_VERSIONS_KEY = 'beka-cv-saved-versions-v2';
+const STORAGE_APPS_KEY = 'beka-cv-applications-v1';
+const STORAGE_UNLOCK_KEY = 'beka-studio-unlocked';
 const STORAGE_LANG_KEY = 'cv-lang';
 const STORAGE_THEME_KEY = 'cv-theme';
 
@@ -89,6 +130,32 @@ function reorderByIds<T extends { id: string }>(arr: T[], order?: string[]): T[]
   return result;
 }
 
+function resizeImageToDataUrl(file: File, maxSize = 240): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read-failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('img-failed'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('ctx-failed'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function loadMaster(): MasterPayload | null {
   const script = document.getElementById('cv-master-data');
   if (!script?.textContent) return null;
@@ -104,23 +171,94 @@ export function initCVBuilder(): void {
   const rootEl = document.getElementById('cv-root');
   const editorBarEl = document.getElementById('editor-bar');
   const editToggleBtn = document.getElementById('edit-toggle');
+  const docModeBtn = document.getElementById('doc-mode-toggle');
   const langToggleBtn = document.getElementById('lang-toggle');
   const themeToggleBtn = document.getElementById('theme-toggle');
   const printBtn = document.getElementById('print-btn');
+  const brandMarkEl = document.querySelector('.brand-mark');
 
   if (!master || !rootEl || !editorBarEl) return;
 
   const docRoot = document.documentElement;
   let editMode = false;
+  let activeDrawer: 'none' | 'matcher' | 'applog' = 'none';
   let activeCertFilter: 'all' | CertificateCategory = 'all';
+  let openBulletBanks = new Set<string>();
   let saveTimer: number | undefined;
+
+  // Matcher working inputs (preserved while drawer stays open)
+  let matcherCompany = '';
+  let matcherRole = '';
+  let matcherText = '';
+  let lastMatchResult: MatchAnalysisResult | null = null;
+
+  // Private Studio Gate
+  const checkInitialUnlock = (): boolean => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('studio') === '1') {
+        localStorage.setItem(STORAGE_UNLOCK_KEY, '1');
+        params.delete('studio');
+        const cleanQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', cleanUrl);
+        return true;
+      }
+      if (params.get('studio') === '0') {
+        localStorage.removeItem(STORAGE_UNLOCK_KEY);
+        return false;
+      }
+      if (localStorage.getItem(STORAGE_UNLOCK_KEY) === '1') {
+        return true;
+      }
+      if (localStorage.getItem(STORAGE_UNLOCK_KEY) === '0') {
+        return false;
+      }
+    } catch {}
+    return (
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    );
+  };
+
+  let studioUnlocked = checkInitialUnlock();
 
   const createDefaultState = (): BuilderState => ({
     profileMeta: deepClone(master.profileMeta),
     cvData: deepClone(master.cvData),
     activePreset: 'full',
     activeVersionId: '',
+    docMode: 'cv',
+    layoutMode: 'visual',
+    densityMode: 'normal',
+    photoMode: 'portrait',
   });
+
+  const refreshStateSchemas = (rawState: BuilderState): BuilderState => {
+    for (const lang of ['ka', 'en'] as Lang[]) {
+      const m = master.cvData[lang];
+      const c = rawState.cvData[lang];
+      c.ui = deepClone(m.ui);
+      if (!c.endorsements) c.endorsements = deepClone(m.endorsements);
+      if (!c.endorsementsTitle) c.endorsementsTitle = m.endorsementsTitle;
+      if (!c.coverLetter) c.coverLetter = deepClone(m.coverLetter);
+      if (!c.hiddenSections) c.hiddenSections = { endorsements: true };
+      // Ensure bulletBank exists on known experience items
+      const bankMap = new Map(m.experience.map((e) => [e.id, e.bulletBank]));
+      for (const exp of c.experience) {
+        if (!exp.bulletBank && bankMap.get(exp.id)) {
+          exp.bulletBank = deepClone(bankMap.get(exp.id));
+        }
+      }
+    }
+    if (!rawState.profileMeta.portraitUrl) {
+      rawState.profileMeta.portraitUrl = master.profileMeta.portraitUrl;
+    }
+    rawState.docMode = rawState.docMode || 'cv';
+    rawState.layoutMode = rawState.layoutMode || 'visual';
+    rawState.densityMode = rawState.densityMode || 'normal';
+    rawState.photoMode = rawState.photoMode || 'portrait';
+    return rawState;
+  };
 
   const loadState = (): BuilderState => {
     try {
@@ -130,15 +268,7 @@ export function initCVBuilder(): void {
       if (!parsed.cvData?.ka || !parsed.cvData?.en || !parsed.profileMeta) {
         return createDefaultState();
       }
-      // Keep UI labels fresh from master in case new labels were added
-      parsed.cvData.ka.ui = deepClone(master.cvData.ka.ui);
-      parsed.cvData.en.ui = deepClone(master.cvData.en.ui);
-      return {
-        profileMeta: parsed.profileMeta,
-        cvData: parsed.cvData as Record<Lang, LocalizedCV>,
-        activePreset: parsed.activePreset || 'full',
-        activeVersionId: parsed.activeVersionId || '',
-      };
+      return refreshStateSchemas(parsed as BuilderState);
     } catch {
       return createDefaultState();
     }
@@ -155,8 +285,20 @@ export function initCVBuilder(): void {
     }
   };
 
+  const loadApplications = (): ApplicationLogEntry[] => {
+    try {
+      const raw = localStorage.getItem(STORAGE_APPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ApplicationLogEntry[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
   let state: BuilderState = loadState();
   let savedVersions: SavedVersion[] = loadVersions();
+  let applications: ApplicationLogEntry[] = loadApplications();
 
   const getLang = (): Lang => (docRoot.dataset.lang === 'en' ? 'en' : 'ka');
 
@@ -177,16 +319,45 @@ export function initCVBuilder(): void {
     } catch {}
   };
 
-  const syncTopbarLabels = (): void => {
+  const persistApplications = (): void => {
+    try {
+      localStorage.setItem(STORAGE_APPS_KEY, JSON.stringify(applications));
+    } catch {}
+  };
+
+  const resolvePhotoSrc = (): string | null => {
+    if (state.layoutMode === 'ats' || state.photoMode === 'none') return null;
+    if (state.photoMode === 'custom' && state.customPhotoDataUrl) {
+      return state.customPhotoDataUrl;
+    }
+    if (state.photoMode === 'github') {
+      return state.profileMeta.avatarUrl;
+    }
+    return state.profileMeta.portraitUrl || state.profileMeta.avatarUrl;
+  };
+
+  const syncDocumentAttributes = (): void => {
     const lang = getLang();
     const cv = state.cvData[lang];
     document.title = cv.pageTitle;
+    docRoot.dataset.layout = state.layoutMode;
+    docRoot.dataset.density = state.densityMode;
+    docRoot.dataset.doc = state.docMode;
+    docRoot.classList.toggle('edit-mode-active', editMode);
+
     if (editToggleBtn) {
+      editToggleBtn.hidden = !studioUnlocked;
       editToggleBtn.textContent = editMode ? cv.ui.doneButton : cv.ui.editButton;
       editToggleBtn.classList.toggle('btn-editing', editMode);
       editToggleBtn.setAttribute('aria-pressed', String(editMode));
     }
-    docRoot.classList.toggle('edit-mode-active', editMode);
+
+    if (docModeBtn) {
+      docModeBtn.hidden = !studioUnlocked;
+      docModeBtn.textContent =
+        state.docMode === 'cv' ? cv.ui.docModeCL : cv.ui.docModeCV;
+      docModeBtn.classList.toggle('btn-editing', state.docMode === 'cover-letter');
+    }
   };
 
   const makeEditable = (
@@ -214,9 +385,22 @@ export function initCVBuilder(): void {
       onMoveUp: () => void;
       onMoveDown: () => void;
       onDelete: () => void;
+      extraButton?: { label: string; onClick: () => void };
     }
   ): HTMLElement => {
     const bar = el('div', 'edit-controls no-print');
+
+    if (opts.extraButton) {
+      const ext = el('button', 'ctrl-btn', opts.extraButton.label);
+      ext.type = 'button';
+      const handler = opts.extraButton.onClick;
+      ext.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handler();
+      });
+      bar.appendChild(ext);
+    }
 
     const hideBtn = el(
       'button',
@@ -224,7 +408,6 @@ export function initCVBuilder(): void {
       opts.isHidden ? `👁 ${ui.showItem}` : `🚫 ${ui.hideItem}`
     );
     hideBtn.type = 'button';
-    hideBtn.title = opts.isHidden ? ui.showItem : ui.hideItem;
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -275,8 +458,7 @@ export function initCVBuilder(): void {
   ): HTMLElement => {
     const isHidden = Boolean(cv.hiddenSections?.[sectionKey]);
     const row = el('div', 'section-header-bar');
-    const heading = el('h2', 'section-label', titleText);
-    row.appendChild(heading);
+    row.appendChild(el('h2', 'section-label', titleText));
 
     if (editMode) {
       const actions = el('div', 'section-ctrl-row no-print');
@@ -350,20 +532,16 @@ export function initCVBuilder(): void {
   };
 
   const applyPreset = (presetKey: PresetKey): void => {
-    const langs: Lang[] = ['ka', 'en'];
-    for (const lang of langs) {
+    for (const lang of ['ka', 'en'] as Lang[]) {
       const masterCv = deepClone(master.cvData[lang]);
       const preset = master.vacancyPresets[presetKey][lang];
       const currentCv = state.cvData[lang];
-
-      // Preserve user edits? No — preset cleanly re-tailors visibility, order, headline & summary from master
-      // while keeping any custom-added items intact if not in master
       const hiddenSet = new Set(preset.hiddenIds || []);
 
       currentCv.headline = preset.headline;
       currentCv.summary = preset.summary;
-      currentCv.hiddenSections = deepClone(preset.hiddenSections || {});
-      currentCv.hidePhone = false;
+      currentCv.hiddenSections = deepClone(preset.hiddenSections || { endorsements: true });
+      currentCv.hidePhone = presetKey === 'full' ? true : false;
 
       currentCv.experience = reorderByIds(
         deepClone(masterCv.experience),
@@ -371,6 +549,11 @@ export function initCVBuilder(): void {
       ).map((item) => ({ ...item, hidden: hiddenSet.has(item.id) }));
 
       currentCv.certificates = deepClone(masterCv.certificates).map((item) => ({
+        ...item,
+        hidden: hiddenSet.has(item.id),
+      }));
+
+      currentCv.endorsements = deepClone(masterCv.endorsements).map((item) => ({
         ...item,
         hidden: hiddenSet.has(item.id),
       }));
@@ -408,8 +591,11 @@ export function initCVBuilder(): void {
     renderAll();
   };
 
+  // ===========================================================================
+  // STUDIO TOOLBAR & DRAWERS (Vacancy Matcher + Sent Applications Log)
+  // ===========================================================================
   const renderEditorBar = (): void => {
-    if (!editMode) {
+    if (!editMode || !studioUnlocked) {
       editorBarEl.hidden = true;
       editorBarEl.replaceChildren();
       return;
@@ -422,34 +608,235 @@ export function initCVBuilder(): void {
 
     const inner = el('div', 'editor-bar-inner');
 
-    // Hint banner
-    const hint = el('p', 'editor-hint', ui.editHint);
-    inner.appendChild(hint);
+    // Top row: Hint + Doc Switch (CV vs Cover Letter) + Lock Studio
+    const topMetaRow = el('div', 'editor-controls-row');
+    topMetaRow.appendChild(el('p', 'editor-hint', ui.editHint));
 
-    const controlsRow = el('div', 'editor-controls-row');
+    const modeRightGroup = el('div', 'editor-group');
+    const cvModeBtn = el(
+      'button',
+      `preset-chip ${state.docMode === 'cv' ? 'active' : ''}`,
+      ui.docModeCV
+    );
+    cvModeBtn.type = 'button';
+    cvModeBtn.setAttribute('data-doc-switch', 'cv');
+    cvModeBtn.addEventListener('click', () => {
+      state.docMode = 'cv';
+      persistState();
+      renderAll();
+    });
+    modeRightGroup.appendChild(cvModeBtn);
 
-    // 1. Vacancy Presets
-    const presetGroup = el('div', 'editor-group');
-    presetGroup.appendChild(el('span', 'editor-label', ui.presetsLabel));
-    const presetKeys: PresetKey[] = ['full', 'operations', 'digital', 'tourism'];
-    for (const key of presetKeys) {
-      const chip = el(
+    const clModeBtn = el(
+      'button',
+      `preset-chip ${state.docMode === 'cover-letter' ? 'active' : ''}`,
+      ui.docModeCL
+    );
+    clModeBtn.type = 'button';
+    clModeBtn.setAttribute('data-doc-switch', 'cover-letter');
+    clModeBtn.addEventListener('click', () => {
+      state.docMode = 'cover-letter';
+      persistState();
+      renderAll();
+    });
+    modeRightGroup.appendChild(clModeBtn);
+
+    const matcherDrawerBtn = el(
+      'button',
+      `editor-btn ${activeDrawer === 'matcher' ? 'editor-btn-accent' : ''}`,
+      ui.matcherToggle
+    );
+    matcherDrawerBtn.type = 'button';
+    matcherDrawerBtn.setAttribute('data-drawer-btn', 'matcher');
+    matcherDrawerBtn.addEventListener('click', () => {
+      activeDrawer = activeDrawer === 'matcher' ? 'none' : 'matcher';
+      renderEditorBar();
+    });
+    modeRightGroup.appendChild(matcherDrawerBtn);
+
+    const appLogDrawerBtn = el(
+      'button',
+      `editor-btn ${activeDrawer === 'applog' ? 'editor-btn-accent' : ''}`,
+      `${ui.appLogToggle} (${applications.length})`
+    );
+    appLogDrawerBtn.type = 'button';
+    appLogDrawerBtn.setAttribute('data-drawer-btn', 'applog');
+    appLogDrawerBtn.addEventListener('click', () => {
+      activeDrawer = activeDrawer === 'applog' ? 'none' : 'applog';
+      renderEditorBar();
+    });
+    modeRightGroup.appendChild(appLogDrawerBtn);
+
+    const lockBtn = el('button', 'editor-btn', ui.lockStudioButton);
+    lockBtn.type = 'button';
+    lockBtn.setAttribute('data-lock-studio', '1');
+    lockBtn.addEventListener('click', () => {
+      studioUnlocked = false;
+      editMode = false;
+      try {
+        localStorage.setItem(STORAGE_UNLOCK_KEY, '0');
+      } catch {}
+      renderAll();
+    });
+    modeRightGroup.appendChild(lockBtn);
+
+    topMetaRow.appendChild(modeRightGroup);
+    inner.appendChild(topMetaRow);
+
+    // Row 2: Presets (or Cover Letter Templates) + Layout / Density / Photo
+    const formatRow = el('div', 'editor-controls-row');
+
+    if (state.docMode === 'cv') {
+      const presetGroup = el('div', 'editor-group');
+      presetGroup.appendChild(el('span', 'editor-label', ui.presetsLabel));
+      for (const key of ['full', 'operations', 'digital', 'tourism'] as PresetKey[]) {
+        const chip = el(
+          'button',
+          `preset-chip ${state.activePreset === key ? 'active' : ''}`,
+          ui.presets[key]
+        );
+        chip.type = 'button';
+        chip.setAttribute('data-preset', key);
+        chip.addEventListener('click', () => applyPreset(key));
+        presetGroup.appendChild(chip);
+      }
+      formatRow.appendChild(presetGroup);
+
+      // Layout + Density + Photo group
+      const layoutGroup = el('div', 'editor-group');
+      layoutGroup.appendChild(el('span', 'editor-label', ui.layoutLabel));
+
+      const visBtn = el(
         'button',
-        `preset-chip ${state.activePreset === key ? 'active' : ''}`,
-        ui.presets[key]
+        `preset-chip ${state.layoutMode === 'visual' ? 'active' : ''}`,
+        ui.layoutVisual
       );
-      chip.type = 'button';
-      chip.setAttribute('data-preset', key);
-      chip.addEventListener('click', () => applyPreset(key));
-      presetGroup.appendChild(chip);
-    }
-    controlsRow.appendChild(presetGroup);
+      visBtn.type = 'button';
+      visBtn.setAttribute('data-layout-btn', 'visual');
+      visBtn.addEventListener('click', () => {
+        state.layoutMode = 'visual';
+        persistState();
+        renderAll();
+      });
+      layoutGroup.appendChild(visBtn);
 
-    // 2. Saved Versions + Actions
+      const atsBtn = el(
+        'button',
+        `preset-chip ${state.layoutMode === 'ats' ? 'active' : ''}`,
+        ui.layoutAts
+      );
+      atsBtn.type = 'button';
+      atsBtn.setAttribute('data-layout-btn', 'ats');
+      atsBtn.addEventListener('click', () => {
+        state.layoutMode = 'ats';
+        persistState();
+        renderAll();
+      });
+      layoutGroup.appendChild(atsBtn);
+
+      const compactBtn = el(
+        'button',
+        `preset-chip ${state.densityMode === 'compact' ? 'active' : ''}`,
+        ui.densityCompact
+      );
+      compactBtn.type = 'button';
+      compactBtn.setAttribute('data-density-btn', 'compact');
+      compactBtn.addEventListener('click', () => {
+        state.densityMode = state.densityMode === 'compact' ? 'normal' : 'compact';
+        persistState();
+        renderAll();
+      });
+      layoutGroup.appendChild(compactBtn);
+
+      // Photo Mode
+      if (state.layoutMode === 'visual') {
+        layoutGroup.appendChild(el('span', 'editor-label', ui.photoLabel));
+        const photoSelect = el('select', 'version-select');
+        photoSelect.name = 'cv-photo-mode';
+        const pOpts: Array<{ value: PhotoMode; label: string }> = [
+          { value: 'portrait', label: ui.photoPortrait },
+          { value: 'github', label: ui.photoGithub },
+          { value: 'none', label: ui.photoNone },
+        ];
+        if (state.customPhotoDataUrl) {
+          pOpts.splice(2, 0, { value: 'custom', label: 'Custom' });
+        }
+        for (const po of pOpts) {
+          const opt = el('option', undefined, po.label);
+          opt.value = po.value;
+          if (state.photoMode === po.value) opt.selected = true;
+          photoSelect.appendChild(opt);
+        }
+        photoSelect.addEventListener('change', () => {
+          state.photoMode = photoSelect.value as PhotoMode;
+          persistState();
+          renderAll();
+        });
+        layoutGroup.appendChild(photoSelect);
+
+        const photoInput = document.createElement('input');
+        photoInput.type = 'file';
+        photoInput.name = 'cv-custom-photo';
+        photoInput.accept = 'image/*';
+        photoInput.hidden = true;
+        photoInput.addEventListener('change', async () => {
+          const file = photoInput.files?.[0];
+          if (!file) return;
+          try {
+            const dataUrl = await resizeImageToDataUrl(file, 260);
+            state.customPhotoDataUrl = dataUrl;
+            state.photoMode = 'custom';
+            persistState();
+            renderAll();
+          } catch {}
+        });
+
+        const uploadPhotoBtn = el('button', 'editor-btn', ui.photoUpload);
+        uploadPhotoBtn.type = 'button';
+        uploadPhotoBtn.addEventListener('click', () => photoInput.click());
+        layoutGroup.appendChild(uploadPhotoBtn);
+        layoutGroup.appendChild(photoInput);
+      }
+
+      formatRow.appendChild(layoutGroup);
+    } else {
+      // Cover Letter template bar
+      const clGroup = el('div', 'editor-group');
+      clGroup.appendChild(el('span', 'editor-label', ui.clTemplatesLabel));
+      const tplKeys: CoverLetterTemplateKey[] = [
+        'operations',
+        'digital',
+        'tourism',
+        'international',
+      ];
+      for (const tk of tplKeys) {
+        const tpl = master.coverLetterTemplates[tk][lang];
+        const btn = el('button', 'preset-chip', tpl.label);
+        btn.type = 'button';
+        btn.setAttribute('data-cl-tpl', tk);
+        btn.addEventListener('click', () => {
+          for (const l of ['ka', 'en'] as Lang[]) {
+            applyCoverLetterTemplate(
+              state.cvData[l],
+              master.coverLetterTemplates[tk][l],
+              state.cvData[lang].coverLetter.company,
+              state.cvData[lang].coverLetter.role
+            );
+          }
+          persistState();
+          renderAll();
+        });
+        clGroup.appendChild(btn);
+      }
+      formatRow.appendChild(clGroup);
+    }
+
+    // Saved Versions + Backup / Restore / Reset
     const versionGroup = el('div', 'editor-group');
     versionGroup.appendChild(el('span', 'editor-label', ui.savedVersionsLabel));
 
     const select = el('select', 'version-select');
+    select.name = 'cv-saved-version';
     select.setAttribute('aria-label', ui.savedVersionsLabel);
     const placeholderOpt = el('option', undefined, ui.savedPlaceholder);
     placeholderOpt.value = '';
@@ -463,9 +850,7 @@ export function initCVBuilder(): void {
     select.addEventListener('change', () => {
       const picked = savedVersions.find((v) => v.id === select.value);
       if (!picked) return;
-      state = deepClone(picked.data);
-      state.cvData.ka.ui = deepClone(master.cvData.ka.ui);
-      state.cvData.en.ui = deepClone(master.cvData.en.ui);
+      state = refreshStateSchemas(deepClone(picked.data));
       state.activeVersionId = picked.id;
       persistState();
       renderAll();
@@ -475,7 +860,10 @@ export function initCVBuilder(): void {
     const saveBtn = el('button', 'editor-btn editor-btn-accent', ui.saveVersionButton);
     saveBtn.type = 'button';
     saveBtn.addEventListener('click', () => {
-      const name = window.prompt(ui.savePrompt);
+      const defaultName = matcherCompany
+        ? `${matcherCompany}${matcherRole ? ` — ${matcherRole}` : ''}`
+        : '';
+      const name = window.prompt(ui.savePrompt, defaultName);
       if (!name || !name.trim()) return;
       const version: SavedVersion = {
         id: uid('ver'),
@@ -504,23 +892,28 @@ export function initCVBuilder(): void {
       versionGroup.appendChild(delVerBtn);
     }
 
-    // Export JSON
     const exportBtn = el('button', 'editor-btn', ui.exportJsonButton);
     exportBtn.type = 'button';
     exportBtn.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const bundle: FullBackupBundle = {
+        kind: 'beka-cv-studio-backup-v2',
+        state,
+        savedVersions,
+        applications,
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `beka-gelashvili-cv-${state.activePreset || 'custom'}.json`;
+      a.download = `beka-cv-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     });
     versionGroup.appendChild(exportBtn);
 
-    // Import JSON
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
+    fileInput.name = 'cv-backup-import';
     fileInput.accept = 'application/json,.json';
     fileInput.hidden = true;
     fileInput.addEventListener('change', async () => {
@@ -528,18 +921,20 @@ export function initCVBuilder(): void {
       if (!file) return;
       try {
         const text = await file.text();
-        const parsed = JSON.parse(text) as Partial<BuilderState>;
-        if (!parsed.cvData?.ka || !parsed.cvData?.en || !parsed.profileMeta) return;
-        parsed.cvData.ka.ui = deepClone(master.cvData.ka.ui);
-        parsed.cvData.en.ui = deepClone(master.cvData.en.ui);
-        state = {
-          profileMeta: parsed.profileMeta,
-          cvData: parsed.cvData as Record<Lang, LocalizedCV>,
-          activePreset: parsed.activePreset || 'full',
-          activeVersionId: '',
-        };
-        persistState();
-        renderAll();
+        const parsed = JSON.parse(text);
+        if (parsed.kind === 'beka-cv-studio-backup-v2' && parsed.state) {
+          state = refreshStateSchemas(parsed.state as BuilderState);
+          if (Array.isArray(parsed.savedVersions)) savedVersions = parsed.savedVersions;
+          if (Array.isArray(parsed.applications)) applications = parsed.applications;
+          persistState();
+          persistVersions();
+          persistApplications();
+          renderAll();
+        } else if (parsed.cvData?.ka && parsed.cvData?.en && parsed.profileMeta) {
+          state = refreshStateSchemas(parsed as BuilderState);
+          persistState();
+          renderAll();
+        }
       } catch {}
     });
 
@@ -549,377 +944,774 @@ export function initCVBuilder(): void {
     versionGroup.appendChild(importBtn);
     versionGroup.appendChild(fileInput);
 
-    // Reset
     const resetBtn = el('button', 'editor-btn editor-btn-danger', ui.resetButton);
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', () => {
       if (!window.confirm(ui.resetConfirm)) return;
       state = createDefaultState();
       activeCertFilter = 'all';
+      lastMatchResult = null;
       persistState();
       renderAll();
     });
     versionGroup.appendChild(resetBtn);
 
-    controlsRow.appendChild(versionGroup);
-    inner.appendChild(controlsRow);
+    formatRow.appendChild(versionGroup);
+    inner.appendChild(formatRow);
+
+    // =========================================================================
+    // DRAWER A: VACANCY KEYWORD MATCHER
+    // =========================================================================
+    if (activeDrawer === 'matcher') {
+      const drawer = el('div', 'studio-drawer');
+      drawer.appendChild(el('h3', 'drawer-title', ui.matcherTitle));
+
+      const inputsRow = el('div', 'matcher-inputs-row');
+      const compInput = document.createElement('input');
+      compInput.type = 'text';
+      compInput.name = 'matcher-company';
+      compInput.className = 'studio-input';
+      compInput.placeholder = ui.matcherCompanyPlaceholder;
+      compInput.value = matcherCompany;
+      compInput.addEventListener('input', () => {
+        matcherCompany = compInput.value;
+      });
+
+      const roleInput = document.createElement('input');
+      roleInput.type = 'text';
+      roleInput.name = 'matcher-role';
+      roleInput.className = 'studio-input';
+      roleInput.placeholder = ui.matcherRolePlaceholder;
+      roleInput.value = matcherRole;
+      roleInput.addEventListener('input', () => {
+        matcherRole = roleInput.value;
+      });
+
+      const runBtn = el('button', 'btn btn-primary', ui.matcherRunButton);
+      runBtn.type = 'button';
+      runBtn.setAttribute('data-run-matcher', '1');
+
+      inputsRow.appendChild(compInput);
+      inputsRow.appendChild(roleInput);
+      inputsRow.appendChild(runBtn);
+      drawer.appendChild(inputsRow);
+
+      const textArea = document.createElement('textarea');
+      textArea.name = 'matcher-job-text';
+      textArea.className = 'studio-textarea';
+      textArea.rows = 4;
+      textArea.placeholder = ui.matcherTextPlaceholder;
+      textArea.value = matcherText;
+      textArea.addEventListener('input', () => {
+        matcherText = textArea.value;
+      });
+      drawer.appendChild(textArea);
+
+      runBtn.addEventListener('click', () => {
+        lastMatchResult = analyzeAndTailorVacancy({
+          jobText: matcherText,
+          company: matcherCompany,
+          roleTitle: matcherRole,
+          masterData: master.cvData,
+          targetStateData: state.cvData,
+          presets: master.vacancyPresets,
+          clTemplates: master.coverLetterTemplates,
+          activeLang: lang,
+        });
+        state.activePreset = lastMatchResult.presetUsed;
+        state.activeVersionId = '';
+        persistState();
+        renderAll();
+      });
+
+      if (lastMatchResult) {
+        const resBox = el('div', 'matcher-results');
+        if (lastMatchResult.matchedKeywords.length > 0) {
+          const row1 = el('div', 'editor-group');
+          row1.appendChild(el('span', 'editor-label', ui.matcherMatchedLabel));
+          for (const kw of lastMatchResult.matchedKeywords) {
+            row1.appendChild(el('span', 'keyword-chip keyword-matched', `✓ ${kw}`));
+          }
+          resBox.appendChild(row1);
+        }
+        if (lastMatchResult.suggestedSkills.length > 0) {
+          const row2 = el('div', 'editor-group');
+          row2.appendChild(el('span', 'editor-label', ui.matcherMissingLabel));
+          for (const sk of lastMatchResult.suggestedSkills) {
+            const addChip = el('button', 'keyword-chip keyword-suggest', `+ ${sk}`);
+            addChip.type = 'button';
+            addChip.addEventListener('click', () => {
+              const targetGroup = state.cvData[lang].skills[0];
+              if (targetGroup && !targetGroup.items.includes(sk)) {
+                targetGroup.items.unshift(sk);
+                if (lastMatchResult) {
+                  lastMatchResult.suggestedSkills = lastMatchResult.suggestedSkills.filter(
+                    (s) => s !== sk
+                  );
+                }
+                persistState();
+                renderAll();
+              }
+            });
+            row2.appendChild(addChip);
+          }
+          resBox.appendChild(row2);
+        }
+        drawer.appendChild(resBox);
+      }
+
+      inner.appendChild(drawer);
+    }
+
+    // =========================================================================
+    // DRAWER B: SENT APPLICATIONS TRACKER & SNAPSHOT ARCHIVE
+    // =========================================================================
+    if (activeDrawer === 'applog') {
+      const drawer = el('div', 'studio-drawer');
+      drawer.appendChild(el('h3', 'drawer-title', ui.appLogTitle));
+
+      const addRow = el('div', 'matcher-inputs-row');
+      const compIn = document.createElement('input');
+      compIn.type = 'text';
+      compIn.name = 'applog-company';
+      compIn.className = 'studio-input';
+      compIn.placeholder = ui.matcherCompanyPlaceholder;
+      compIn.value = matcherCompany || cv.coverLetter.company;
+
+      const roleIn = document.createElement('input');
+      roleIn.type = 'text';
+      roleIn.name = 'applog-role';
+      roleIn.className = 'studio-input';
+      roleIn.placeholder = ui.matcherRolePlaceholder;
+      roleIn.value = matcherRole || cv.headline.split('·')[0]?.trim() || '';
+
+      const urlIn = document.createElement('input');
+      urlIn.type = 'url';
+      urlIn.name = 'applog-url';
+      urlIn.className = 'studio-input';
+      urlIn.placeholder = ui.appLogUrlPlaceholder;
+
+      const logBtn = el('button', 'btn btn-primary', ui.appLogAddButton);
+      logBtn.type = 'button';
+      logBtn.setAttribute('data-add-applog', '1');
+      logBtn.addEventListener('click', () => {
+        const cName = compIn.value.trim();
+        const rName = roleIn.value.trim();
+        if (!cName) return;
+        const entry: ApplicationLogEntry = {
+          id: uid('app'),
+          company: cName,
+          role: rName || cv.headline,
+          jobUrl: urlIn.value.trim(),
+          dateSent: new Date().toISOString().slice(0, 10),
+          status: 'sent',
+          snapshot: deepClone(state),
+        };
+        applications.unshift(entry);
+        persistApplications();
+        renderEditorBar();
+      });
+
+      addRow.appendChild(compIn);
+      addRow.appendChild(roleIn);
+      addRow.appendChild(urlIn);
+      addRow.appendChild(logBtn);
+      drawer.appendChild(addRow);
+
+      if (applications.length === 0) {
+        drawer.appendChild(el('p', 'edu-note', ui.appLogEmpty));
+      } else {
+        const list = el('div', 'app-log-list');
+        applications.forEach((app, idx) => {
+          const row = el('div', 'app-log-row');
+          const info = el('div', 'app-log-info');
+          const titleStrong = el('strong', undefined, `${app.company} — ${app.role}`);
+          info.appendChild(titleStrong);
+          const dateMeta = el('span', 'entry-period', ` · ${app.dateSent}`);
+          info.appendChild(dateMeta);
+          if (app.jobUrl) {
+            const link = el('a', 'verify-link', ' ↗');
+            link.href = app.jobUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            info.appendChild(link);
+          }
+          row.appendChild(info);
+
+          const actions = el('div', 'editor-group');
+          const statusSel = el('select', 'version-select');
+          statusSel.name = `app-status-${app.id}`;
+          for (const st of ['sent', 'interview', 'offer', 'rejected'] as ApplicationStatus[]) {
+            const o = el('option', undefined, ui.appStatusLabels[st]);
+            o.value = st;
+            if (app.status === st) o.selected = true;
+            statusSel.appendChild(o);
+          }
+          statusSel.addEventListener('change', () => {
+            app.status = statusSel.value as ApplicationStatus;
+            persistApplications();
+          });
+          actions.appendChild(statusSel);
+
+          const restoreBtn = el('button', 'editor-btn editor-btn-accent', ui.appLogOpenButton);
+          restoreBtn.type = 'button';
+          restoreBtn.setAttribute('data-restore-app', app.id);
+          restoreBtn.addEventListener('click', () => {
+            state = refreshStateSchemas(deepClone(app.snapshot));
+            persistState();
+            renderAll();
+          });
+          actions.appendChild(restoreBtn);
+
+          const delBtn = el('button', 'ctrl-btn ctrl-btn-danger', '×');
+          delBtn.type = 'button';
+          delBtn.addEventListener('click', () => {
+            applications.splice(idx, 1);
+            persistApplications();
+            renderEditorBar();
+          });
+          actions.appendChild(delBtn);
+
+          row.appendChild(actions);
+          list.appendChild(row);
+        });
+        drawer.appendChild(list);
+      }
+
+      inner.appendChild(drawer);
+    }
 
     editorBarEl.replaceChildren(inner);
   };
 
-  const renderCV = (): void => {
+  // ===========================================================================
+  // COVER LETTER SHEET RENDERER
+  // ===========================================================================
+  const renderCoverLetter = (): void => {
     const lang = getLang();
     const cv = state.cvData[lang];
+    const cl = cv.coverLetter;
     const meta = state.profileMeta;
 
-    const grid = el('div', 'cv-grid');
-    grid.setAttribute('data-active-lang', lang);
+    const sheet = el('article', 'card cover-letter-sheet');
 
-    // =========================================================================
-    // LEFT SIDEBAR
-    // =========================================================================
-    const sidebar = el('aside', 'sidebar');
-
-    // 1. Identity Card
-    const identityCard = el('section', 'card identity-card');
-    const avatarRow = el('div', 'avatar-row');
-    const avatar = document.createElement('img');
-    avatar.className = 'avatar';
-    avatar.src = meta.avatarUrl;
-    avatar.alt = cv.name;
-    avatar.width = 68;
-    avatar.height = 68;
-    avatarRow.appendChild(avatar);
-
-    const idText = el('div');
-    const idName = el('div');
-    idName.style.fontWeight = '600';
-    idName.style.fontSize = '1.02rem';
+    // Letterhead
+    const head = el('header', 'cl-header');
+    const headLeft = el('div');
+    const nameH1 = el('h1', 'hero-name');
     makeEditable(
-      idName,
+      nameH1,
       () => cv.name,
       (v) => {
         cv.name = v;
       }
     );
-    const idLoc = el('div');
-    idLoc.style.fontSize = '0.82rem';
-    idLoc.style.color = 'var(--muted)';
+    headLeft.appendChild(nameH1);
+    const headlineP = el('p', 'hero-headline');
     makeEditable(
-      idLoc,
-      () => cv.location,
+      headlineP,
+      () => cv.headline,
       (v) => {
-        cv.location = v;
+        cv.headline = v;
       }
     );
-    idText.appendChild(idName);
-    idText.appendChild(idLoc);
-    avatarRow.appendChild(idText);
-    identityCard.appendChild(avatarRow);
+    headLeft.appendChild(headlineP);
+    head.appendChild(headLeft);
 
-    const statusPill = el('div', 'status-pill');
-    statusPill.appendChild(el('span', 'status-dot'));
-    const statusText = el('span');
-    makeEditable(
-      statusText,
-      () => cv.availability,
-      (v) => {
-        cv.availability = v;
-      }
-    );
-    statusPill.appendChild(statusText);
-    identityCard.appendChild(statusPill);
-    sidebar.appendChild(identityCard);
-
-    // 2. Contact Card
-    const contactCard = el('section', 'card');
-    contactCard.appendChild(el('h2', 'sidebar-heading', cv.contactTitle));
-    const contactList = el('ul', 'contact-list');
-
+    const headRight = el('div', 'cl-contact-meta');
     if (!cv.hidePhone || editMode) {
-      const phoneLi = el('li', `contact-item ${cv.hidePhone ? 'item-is-hidden' : ''}`);
-      const phoneLabelRow = el('div', 'contact-value-row');
-      phoneLabelRow.appendChild(el('span', 'contact-label', cv.phoneLabel));
-      if (editMode) {
-        const phoneToggle = el(
-          'button',
-          'ctrl-btn no-print',
-          cv.hidePhone ? `👁 ${cv.ui.togglePhoneHide}` : `🚫 ${cv.ui.hideItem}`
-        );
-        phoneToggle.type = 'button';
-        phoneToggle.addEventListener('click', () => {
-          cv.hidePhone = !cv.hidePhone;
+      headRight.appendChild(el('div', undefined, meta.phone));
+    }
+    headRight.appendChild(el('div', undefined, meta.email));
+    headRight.appendChild(el('div', undefined, meta.linkedinHandle));
+    headRight.appendChild(el('div', undefined, cv.location));
+    head.appendChild(headRight);
+    sheet.appendChild(head);
+
+    // Recipient + Date bar
+    const metaRow = el('div', 'cl-recipient-row');
+    const recLeft = el('div');
+    const compEl = el('div', 'cl-company');
+    makeEditable(
+      compEl,
+      () => cl.company,
+      (v) => {
+        cl.company = v;
+      }
+    );
+    const recEl = el('div', 'cl-recipient');
+    makeEditable(
+      recEl,
+      () => cl.recipient,
+      (v) => {
+        cl.recipient = v;
+      }
+    );
+    recLeft.appendChild(compEl);
+    recLeft.appendChild(recEl);
+
+    const dateEl = el('div', 'entry-period');
+    makeEditable(
+      dateEl,
+      () => cl.date,
+      (v) => {
+        cl.date = v;
+      }
+    );
+    metaRow.appendChild(recLeft);
+    metaRow.appendChild(dateEl);
+    sheet.appendChild(metaRow);
+
+    // Subject
+    const subjEl = el('h2', 'cl-subject');
+    makeEditable(
+      subjEl,
+      () => cl.subject,
+      (v) => {
+        cl.subject = v;
+      }
+    );
+    sheet.appendChild(subjEl);
+
+    // Greeting
+    const greetEl = el('p', 'cl-greeting');
+    makeEditable(
+      greetEl,
+      () => cl.greeting,
+      (v) => {
+        cl.greeting = v;
+      }
+    );
+    sheet.appendChild(greetEl);
+
+    // Body paragraphs
+    const bodyWrap = el('div', 'cl-body');
+    cl.paragraphs.forEach((para, idx) => {
+      const row = el('div', 'bullet-row');
+      const p = el('p', 'cl-paragraph');
+      makeEditable(
+        p,
+        () => para,
+        (v) => {
+          cl.paragraphs[idx] = v;
+        }
+      );
+      row.appendChild(p);
+      if (editMode && cl.paragraphs.length > 1) {
+        const rm = el('button', 'ctrl-btn ctrl-btn-danger no-print', '×');
+        rm.type = 'button';
+        rm.addEventListener('click', () => {
+          cl.paragraphs.splice(idx, 1);
           persistState();
           renderAll();
         });
-        phoneLabelRow.appendChild(phoneToggle);
+        row.appendChild(rm);
       }
-      phoneLi.appendChild(phoneLabelRow);
-      if (editMode) {
-        const phoneSpan = el('span', 'contact-link');
-        makeEditable(
-          phoneSpan,
-          () => meta.phone,
-          (v) => {
-            meta.phone = v;
-            meta.phoneHref = `tel:${v.replace(/\s+/g, '')}`;
-          }
-        );
-        phoneLi.appendChild(phoneSpan);
-      } else {
-        const phoneA = el('a', 'contact-link', meta.phone);
-        phoneA.href = meta.phoneHref;
-        phoneLi.appendChild(phoneA);
-      }
-      contactList.appendChild(phoneLi);
-    }
+      bodyWrap.appendChild(row);
+    });
+    sheet.appendChild(bodyWrap);
 
-    // Email
-    const emailLi = el('li', 'contact-item');
-    emailLi.appendChild(el('span', 'contact-label', cv.emailLabel));
-    const emailRow = el('div', 'contact-value-row');
     if (editMode) {
-      const emailSpan = el('span', 'contact-link');
-      makeEditable(
-        emailSpan,
-        () => meta.email,
-        (v) => {
-          meta.email = v;
-        }
-      );
-      emailRow.appendChild(emailSpan);
-    } else {
-      const emailA = el('a', 'contact-link', meta.email);
-      emailA.href = `mailto:${meta.email}`;
-      emailRow.appendChild(emailA);
-      const copyBtn = el('button', 'copy-btn no-print', cv.copyEmailLabel);
-      copyBtn.type = 'button';
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(meta.email);
-          copyBtn.textContent = cv.copiedEmailLabel;
-          copyBtn.classList.add('copied');
-          setTimeout(() => {
-            copyBtn.textContent = cv.copyEmailLabel;
-            copyBtn.classList.remove('copied');
-          }, 1800);
-        } catch {}
+      const addP = el('button', 'add-btn no-print', cv.ui.clAddParagraph);
+      addP.type = 'button';
+      addP.style.marginTop = '0.75rem';
+      addP.addEventListener('click', () => {
+        cl.paragraphs.push('ახალი აბზაცი…');
+        persistState();
+        renderAll();
       });
-      emailRow.appendChild(copyBtn);
+      sheet.appendChild(addP);
     }
-    emailLi.appendChild(emailRow);
-    contactList.appendChild(emailLi);
 
-    // LinkedIn, GitHub, Website
-    const externalLinks: Array<{ label: string; text: string; url: string }> = [
-      { label: cv.linkedinLabel, text: `${meta.linkedinHandle} ↗`, url: meta.linkedinUrl },
-      { label: cv.githubLabel, text: `${meta.githubHandle} ↗`, url: meta.githubUrl },
-      { label: cv.websiteLabel, text: 'bekagelashvili.github.io ↗', url: meta.siteUrl },
-    ];
-    for (const item of externalLinks) {
-      const li = el('li', 'contact-item');
-      li.appendChild(el('span', 'contact-label', item.label));
-      const a = el('a', 'contact-link', item.text);
-      a.href = item.url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      li.appendChild(a);
-      contactList.appendChild(li);
-    }
-    contactCard.appendChild(contactList);
-    sidebar.appendChild(contactCard);
+    // Sign-off
+    const signWrap = el('footer', 'cl-footer');
+    const closingEl = el('p', 'cl-closing');
+    makeEditable(
+      closingEl,
+      () => cl.closing,
+      (v) => {
+        cl.closing = v;
+      }
+    );
+    const sigEl = el('p', 'cl-signature');
+    makeEditable(
+      sigEl,
+      () => cl.signature,
+      (v) => {
+        cl.signature = v;
+      }
+    );
+    signWrap.appendChild(closingEl);
+    signWrap.appendChild(sigEl);
+    sheet.appendChild(signWrap);
 
-    // 3. Skills Card
-    if (!cv.hiddenSections?.skills || editMode) {
-      const skillsCard = el(
-        'section',
-        `card ${cv.hiddenSections?.skills ? 'section-is-hidden' : ''}`
-      );
-      skillsCard.appendChild(
-        createSidebarHeader(cv.skillsTitle, 'skills', cv, () => {
-          cv.skills.push({ id: uid('skill'), ...deepClone(cv.ui.newSkillGroup) });
-          persistState();
-          renderAll();
-        })
-      );
+    rootEl.replaceChildren(sheet);
+  };
 
-      cv.skills.forEach((group, idx) => {
-        if (group.hidden && !editMode) return;
-        const groupEl = el('div', `skill-group ${group.hidden ? 'item-is-hidden' : ''}`);
+  // ===========================================================================
+  // CV SHEET RENDERER (Visual 2-Column & ATS 1-Column)
+  // ===========================================================================
+  const renderCV = (): void => {
+    const lang = getLang();
+    const cv = state.cvData[lang];
+    const meta = state.profileMeta;
+    const isAts = state.layoutMode === 'ats';
+    const photoSrc = resolvePhotoSrc();
 
-        const headRow = el('div', 'entry-header');
-        const catTitle = el('h3', 'skill-category');
+    const grid = el('div', 'cv-grid');
+    grid.setAttribute('data-active-lang', lang);
+
+    // Build reusable section builders so Visual (2-col) and ATS (1-col top-down) share exact logic
+    const buildIdentityAndContactSidebar = (): HTMLElement => {
+      const sidebar = el('aside', 'sidebar');
+
+      // 1. Identity Card (Visual mode only)
+      if (!isAts) {
+        const identityCard = el('section', 'card identity-card');
+        const avatarRow = el('div', 'avatar-row');
+        if (photoSrc) {
+          const avatar = document.createElement('img');
+          avatar.className = 'avatar';
+          avatar.src = photoSrc;
+          avatar.alt = cv.name;
+          avatar.width = 68;
+          avatar.height = 68;
+          avatarRow.appendChild(avatar);
+        } else {
+          const mono = el('div', 'avatar-monogram', 'BG');
+          avatarRow.appendChild(mono);
+        }
+
+        const idText = el('div');
+        const idName = el('div');
+        idName.style.fontWeight = '600';
+        idName.style.fontSize = '1.02rem';
         makeEditable(
-          catTitle,
-          () => group.category,
+          idName,
+          () => cv.name,
           (v) => {
-            group.category = v;
+            cv.name = v;
           }
         );
-        headRow.appendChild(catTitle);
-        if (editMode) {
-          headRow.appendChild(
-            createControlCluster(cv.ui, {
-              isHidden: Boolean(group.hidden),
-              canMoveUp: idx > 0,
-              canMoveDown: idx < cv.skills.length - 1,
-              onToggleHide: () => {
-                group.hidden = !group.hidden;
-                persistState();
-                renderAll();
-              },
-              onMoveUp: () => {
-                if (moveItem(cv.skills, idx, -1)) {
-                  persistState();
-                  renderAll();
-                }
-              },
-              onMoveDown: () => {
-                if (moveItem(cv.skills, idx, 1)) {
-                  persistState();
-                  renderAll();
-                }
-              },
-              onDelete: () => {
-                cv.skills.splice(idx, 1);
-                persistState();
-                renderAll();
-              },
-            })
-          );
-        }
-        groupEl.appendChild(headRow);
+        const idLoc = el('div');
+        idLoc.style.fontSize = '0.82rem';
+        idLoc.style.color = 'var(--muted)';
+        makeEditable(
+          idLoc,
+          () => cv.location,
+          (v) => {
+            cv.location = v;
+          }
+        );
+        idText.appendChild(idName);
+        idText.appendChild(idLoc);
+        avatarRow.appendChild(idText);
+        identityCard.appendChild(avatarRow);
 
-        const tagList = el('div', 'tag-list');
-        group.items.forEach((skillName, sIdx) => {
-          const tag = el('span', editMode ? 'tag tag-removable' : 'tag');
-          const txt = el('span');
-          makeEditable(
-            txt,
-            () => skillName,
-            (v) => {
-              group.items[sIdx] = v;
-            }
-          );
-          tag.appendChild(txt);
+        const statusPill = el('div', 'status-pill');
+        statusPill.appendChild(el('span', 'status-dot'));
+        const statusText = el('span');
+        makeEditable(
+          statusText,
+          () => cv.availability,
+          (v) => {
+            cv.availability = v;
+          }
+        );
+        statusPill.appendChild(statusText);
+        identityCard.appendChild(statusPill);
+        sidebar.appendChild(identityCard);
+      }
+
+      // 2. Contact Card (in ATS mode, compact contact line is rendered inside Hero card instead!)
+      if (!isAts) {
+        const contactCard = el('section', 'card');
+        contactCard.appendChild(el('h2', 'sidebar-heading', cv.contactTitle));
+        const contactList = el('ul', 'contact-list');
+
+        if (!cv.hidePhone || editMode) {
+          const phoneLi = el('li', `contact-item ${cv.hidePhone ? 'item-is-hidden' : ''}`);
+          const phoneLabelRow = el('div', 'contact-value-row');
+          phoneLabelRow.appendChild(el('span', 'contact-label', cv.phoneLabel));
           if (editMode) {
-            const rm = el('button', 'tag-remove no-print', '×');
-            rm.type = 'button';
-            rm.title = cv.ui.deleteItem;
-            rm.addEventListener('click', () => {
-              group.items.splice(sIdx, 1);
+            const phoneToggle = el(
+              'button',
+              'ctrl-btn no-print',
+              cv.hidePhone ? `🚫 ${cv.ui.togglePhoneHide}` : `👁 ${cv.ui.togglePhoneShow}`
+            );
+            phoneToggle.type = 'button';
+            phoneToggle.addEventListener('click', () => {
+              cv.hidePhone = !cv.hidePhone;
               persistState();
               renderAll();
             });
-            tag.appendChild(rm);
+            phoneLabelRow.appendChild(phoneToggle);
           }
-          tagList.appendChild(tag);
-        });
+          phoneLi.appendChild(phoneLabelRow);
+          if (editMode) {
+            const phoneSpan = el('span', 'contact-link');
+            makeEditable(
+              phoneSpan,
+              () => meta.phone,
+              (v) => {
+                meta.phone = v;
+                meta.phoneHref = `tel:${v.replace(/\s+/g, '')}`;
+              }
+            );
+            phoneLi.appendChild(phoneSpan);
+          } else {
+            const phoneA = el('a', 'contact-link', meta.phone);
+            phoneA.href = meta.phoneHref;
+            phoneLi.appendChild(phoneA);
+          }
+          contactList.appendChild(phoneLi);
+        }
 
+        const emailLi = el('li', 'contact-item');
+        emailLi.appendChild(el('span', 'contact-label', cv.emailLabel));
+        const emailRow = el('div', 'contact-value-row');
         if (editMode) {
-          const addSkillBtn = el('button', 'add-btn no-print', cv.ui.addSkill);
-          addSkillBtn.type = 'button';
-          addSkillBtn.addEventListener('click', () => {
-            const val = window.prompt(cv.ui.addSkillPrompt);
-            if (!val || !val.trim()) return;
-            group.items.push(val.trim());
+          const emailSpan = el('span', 'contact-link');
+          makeEditable(
+            emailSpan,
+            () => meta.email,
+            (v) => {
+              meta.email = v;
+            }
+          );
+          emailRow.appendChild(emailSpan);
+        } else {
+          const emailA = el('a', 'contact-link', meta.email);
+          emailA.href = `mailto:${meta.email}`;
+          emailRow.appendChild(emailA);
+          const copyBtn = el('button', 'copy-btn no-print', cv.copyEmailLabel);
+          copyBtn.type = 'button';
+          copyBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(meta.email);
+              copyBtn.textContent = cv.copiedEmailLabel;
+              copyBtn.classList.add('copied');
+              setTimeout(() => {
+                copyBtn.textContent = cv.copyEmailLabel;
+                copyBtn.classList.remove('copied');
+              }, 1800);
+            } catch {}
+          });
+          emailRow.appendChild(copyBtn);
+        }
+        emailLi.appendChild(emailRow);
+        contactList.appendChild(emailLi);
+
+        const externalLinks: Array<{ label: string; text: string; url: string }> = [
+          { label: cv.linkedinLabel, text: `${meta.linkedinHandle} ↗`, url: meta.linkedinUrl },
+          { label: cv.githubLabel, text: `${meta.githubHandle} ↗`, url: meta.githubUrl },
+          { label: cv.websiteLabel, text: 'bekagelashvili.github.io ↗', url: meta.siteUrl },
+        ];
+        for (const item of externalLinks) {
+          const li = el('li', 'contact-item');
+          li.appendChild(el('span', 'contact-label', item.label));
+          const a = el('a', 'contact-link', item.text);
+          a.href = item.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          li.appendChild(a);
+          contactList.appendChild(li);
+        }
+        contactCard.appendChild(contactList);
+        sidebar.appendChild(contactCard);
+      }
+
+      // 3. Skills Card
+      if (!cv.hiddenSections?.skills || editMode) {
+        const skillsCard = el(
+          'section',
+          `card ${cv.hiddenSections?.skills ? 'section-is-hidden' : ''}`
+        );
+        skillsCard.appendChild(
+          createSidebarHeader(cv.skillsTitle, 'skills', cv, () => {
+            cv.skills.push({ id: uid('skill'), ...deepClone(cv.ui.newSkillGroup) });
             persistState();
             renderAll();
-          });
-          tagList.appendChild(addSkillBtn);
-        }
-
-        groupEl.appendChild(tagList);
-        skillsCard.appendChild(groupEl);
-      });
-
-      sidebar.appendChild(skillsCard);
-    }
-
-    // 4. Languages Card
-    if (!cv.hiddenSections?.languages || editMode) {
-      const langCard = el(
-        'section',
-        `card ${cv.hiddenSections?.languages ? 'section-is-hidden' : ''}`
-      );
-      langCard.appendChild(
-        createSidebarHeader(cv.languagesTitle, 'languages', cv, () => {
-          cv.languages.push({ id: uid('lang'), ...deepClone(cv.ui.newLanguage) });
-          persistState();
-          renderAll();
-        })
-      );
-      const langUl = el('ul', 'lang-list');
-      cv.languages.forEach((language, idx) => {
-        if (language.hidden && !editMode) return;
-        const li = el('li', `lang-row ${language.hidden ? 'item-is-hidden' : ''}`);
-        const nameSpan = el('span');
-        makeEditable(
-          nameSpan,
-          () => language.name,
-          (v) => {
-            language.name = v;
-          }
+          })
         );
-        const levelSpan = el('span', 'lang-level');
-        makeEditable(
-          levelSpan,
-          () => language.level,
-          (v) => {
-            language.level = v;
-          }
-        );
-        li.appendChild(nameSpan);
-        li.appendChild(levelSpan);
-        if (editMode) {
-          li.appendChild(
-            createControlCluster(cv.ui, {
-              isHidden: Boolean(language.hidden),
-              canMoveUp: idx > 0,
-              canMoveDown: idx < cv.languages.length - 1,
-              onToggleHide: () => {
-                language.hidden = !language.hidden;
-                persistState();
-                renderAll();
-              },
-              onMoveUp: () => {
-                if (moveItem(cv.languages, idx, -1)) {
-                  persistState();
-                  renderAll();
-                }
-              },
-              onMoveDown: () => {
-                if (moveItem(cv.languages, idx, 1)) {
-                  persistState();
-                  renderAll();
-                }
-              },
-              onDelete: () => {
-                cv.languages.splice(idx, 1);
-                persistState();
-                renderAll();
-              },
-            })
+
+        cv.skills.forEach((group, idx) => {
+          if (group.hidden && !editMode) return;
+          const groupEl = el('div', `skill-group ${group.hidden ? 'item-is-hidden' : ''}`);
+
+          const headRow = el('div', 'entry-header');
+          const catTitle = el('h3', 'skill-category');
+          makeEditable(
+            catTitle,
+            () => group.category,
+            (v) => {
+              group.category = v;
+            }
           );
-        }
-        langUl.appendChild(li);
-      });
-      langCard.appendChild(langUl);
-      sidebar.appendChild(langCard);
-    }
+          headRow.appendChild(catTitle);
+          if (editMode) {
+            headRow.appendChild(
+              createControlCluster(cv.ui, {
+                isHidden: Boolean(group.hidden),
+                canMoveUp: idx > 0,
+                canMoveDown: idx < cv.skills.length - 1,
+                onToggleHide: () => {
+                  group.hidden = !group.hidden;
+                  persistState();
+                  renderAll();
+                },
+                onMoveUp: () => {
+                  if (moveItem(cv.skills, idx, -1)) {
+                    persistState();
+                    renderAll();
+                  }
+                },
+                onMoveDown: () => {
+                  if (moveItem(cv.skills, idx, 1)) {
+                    persistState();
+                    renderAll();
+                  }
+                },
+                onDelete: () => {
+                  cv.skills.splice(idx, 1);
+                  persistState();
+                  renderAll();
+                },
+              })
+            );
+          }
+          groupEl.appendChild(headRow);
 
-    grid.appendChild(sidebar);
+          const tagList = el('div', 'tag-list');
+          group.items.forEach((skillName, sIdx) => {
+            const tag = el('span', editMode ? 'tag tag-removable' : 'tag');
+            const txt = el('span');
+            makeEditable(
+              txt,
+              () => skillName,
+              (v) => {
+                group.items[sIdx] = v;
+              }
+            );
+            tag.appendChild(txt);
+            if (editMode) {
+              const rm = el('button', 'tag-remove no-print', '×');
+              rm.type = 'button';
+              rm.title = cv.ui.deleteItem;
+              rm.addEventListener('click', () => {
+                group.items.splice(sIdx, 1);
+                persistState();
+                renderAll();
+              });
+              tag.appendChild(rm);
+            }
+            tagList.appendChild(tag);
+          });
 
-    // =========================================================================
-    // RIGHT MAIN COLUMN
-    // =========================================================================
+          if (editMode) {
+            const addSkillBtn = el('button', 'add-btn no-print', cv.ui.addSkill);
+            addSkillBtn.type = 'button';
+            addSkillBtn.addEventListener('click', () => {
+              const val = window.prompt(cv.ui.addSkillPrompt);
+              if (!val || !val.trim()) return;
+              group.items.push(val.trim());
+              persistState();
+              renderAll();
+            });
+            tagList.appendChild(addSkillBtn);
+          }
+
+          groupEl.appendChild(tagList);
+          skillsCard.appendChild(groupEl);
+        });
+
+        sidebar.appendChild(skillsCard);
+      }
+
+      // 4. Languages Card
+      if (!cv.hiddenSections?.languages || editMode) {
+        const langCard = el(
+          'section',
+          `card ${cv.hiddenSections?.languages ? 'section-is-hidden' : ''}`
+        );
+        langCard.appendChild(
+          createSidebarHeader(cv.languagesTitle, 'languages', cv, () => {
+            cv.languages.push({ id: uid('lang'), ...deepClone(cv.ui.newLanguage) });
+            persistState();
+            renderAll();
+          })
+        );
+        const langUl = el('ul', 'lang-list');
+        cv.languages.forEach((language, idx) => {
+          if (language.hidden && !editMode) return;
+          const li = el('li', `lang-row ${language.hidden ? 'item-is-hidden' : ''}`);
+          const nameSpan = el('span');
+          makeEditable(
+            nameSpan,
+            () => language.name,
+            (v) => {
+              language.name = v;
+            }
+          );
+          const levelSpan = el('span', 'lang-level');
+          makeEditable(
+            levelSpan,
+            () => language.level,
+            (v) => {
+              language.level = v;
+            }
+          );
+          li.appendChild(nameSpan);
+          li.appendChild(levelSpan);
+          if (editMode) {
+            li.appendChild(
+              createControlCluster(cv.ui, {
+                isHidden: Boolean(language.hidden),
+                canMoveUp: idx > 0,
+                canMoveDown: idx < cv.languages.length - 1,
+                onToggleHide: () => {
+                  language.hidden = !language.hidden;
+                  persistState();
+                  renderAll();
+                },
+                onMoveUp: () => {
+                  if (moveItem(cv.languages, idx, -1)) {
+                    persistState();
+                    renderAll();
+                  }
+                },
+                onMoveDown: () => {
+                  if (moveItem(cv.languages, idx, 1)) {
+                    persistState();
+                    renderAll();
+                  }
+                },
+                onDelete: () => {
+                  cv.languages.splice(idx, 1);
+                  persistState();
+                  renderAll();
+                },
+              })
+            );
+          }
+          langUl.appendChild(li);
+        });
+        langCard.appendChild(langUl);
+        sidebar.appendChild(langCard);
+      }
+
+      return sidebar;
+    };
+
     const mainCol = el('div', 'main-col');
 
     // 1. Hero + Summary Card
     const heroCard = el('section', 'card hero-card');
-    heroCard.appendChild(
-      el('p', 'hero-eyebrow', `CURRICULUM VITAE · ${cv.location.toUpperCase()}`)
-    );
+    if (!isAts) {
+      heroCard.appendChild(
+        el('p', 'hero-eyebrow', `CURRICULUM VITAE · ${cv.location.toUpperCase()}`)
+      );
+    }
     const heroName = el('h1', 'hero-name');
     makeEditable(
       heroName,
@@ -940,6 +1732,17 @@ export function initCVBuilder(): void {
     );
     heroCard.appendChild(heroHeadline);
 
+    if (isAts) {
+      const parts = [
+        cv.location,
+        !cv.hidePhone ? meta.phone : '',
+        meta.email,
+        meta.linkedinHandle,
+        'bekagelashvili.github.io',
+      ].filter(Boolean);
+      heroCard.appendChild(el('p', 'ats-contact-line', parts.join('  |  ')));
+    }
+
     const summaryBlock = el('div', 'summary-block');
     summaryBlock.appendChild(el('h2', 'section-label', cv.summaryTitle));
     const summaryText = el('p', 'summary-text');
@@ -954,7 +1757,7 @@ export function initCVBuilder(): void {
     heroCard.appendChild(summaryBlock);
     mainCol.appendChild(heroCard);
 
-    // 2. Experience Card
+    // 2. Experience Card (+ Bullet Bank!)
     if (!cv.hiddenSections?.experience || editMode) {
       const expCard = el(
         'section',
@@ -1079,15 +1882,60 @@ export function initCVBuilder(): void {
         item.appendChild(bulletsUl);
 
         if (editMode) {
-          const addB = el('button', 'add-btn no-print', cv.ui.addBullet);
+          const actionRow = el('div', 'editor-group no-print');
+          actionRow.style.marginTop = '0.5rem';
+
+          const addB = el('button', 'add-btn', cv.ui.addBullet);
           addB.type = 'button';
-          addB.style.marginTop = '0.45rem';
           addB.addEventListener('click', () => {
             job.highlights.push(cv.ui.newExperience.highlights[0] || '');
             persistState();
             renderAll();
           });
-          item.appendChild(addB);
+          actionRow.appendChild(addB);
+
+          if (job.bulletBank && job.bulletBank.length > 0) {
+            const isOpen = openBulletBanks.has(job.id);
+            const bankBtn = el(
+              'button',
+              `ctrl-btn ${isOpen ? 'ctrl-btn-warn' : ''}`,
+              `${cv.ui.bulletBankToggle} (${job.bulletBank.length})`
+            );
+            bankBtn.type = 'button';
+            bankBtn.setAttribute('data-bullet-bank-btn', job.id);
+            bankBtn.addEventListener('click', () => {
+              if (openBulletBanks.has(job.id)) openBulletBanks.delete(job.id);
+              else openBulletBanks.add(job.id);
+              renderAll();
+            });
+            actionRow.appendChild(bankBtn);
+          }
+          item.appendChild(actionRow);
+
+          if (job.bulletBank && openBulletBanks.has(job.id)) {
+            const bankTray = el('div', 'bullet-bank-tray no-print');
+            for (const bb of job.bulletBank) {
+              const included = job.highlights.includes(bb.text);
+              const chip = el(
+                'button',
+                `bullet-bank-chip ${included ? 'included' : ''}`,
+                `${included ? '✓' : '+'} ${bb.tag}: ${bb.text}`
+              );
+              chip.type = 'button';
+              chip.addEventListener('click', () => {
+                const existingIdx = job.highlights.indexOf(bb.text);
+                if (existingIdx >= 0) {
+                  job.highlights.splice(existingIdx, 1);
+                } else {
+                  job.highlights.push(bb.text);
+                }
+                persistState();
+                renderAll();
+              });
+              bankTray.appendChild(chip);
+            }
+            item.appendChild(bankTray);
+          }
         }
 
         timeline.appendChild(item);
@@ -1097,7 +1945,100 @@ export function initCVBuilder(): void {
       mainCol.appendChild(expCard);
     }
 
-    // 3. Certificates Card
+    // 3. Education Card (Placed high for ATS readability too!)
+    const buildEducationCard = (): HTMLElement | null => {
+      if (cv.hiddenSections?.education && !editMode) return null;
+      const eduCard = el(
+        'section',
+        `card ${cv.hiddenSections?.education ? 'section-is-hidden' : ''}`
+      );
+      eduCard.appendChild(
+        createSectionHeader(cv.educationTitle, 'education', cv, () => {
+          cv.education.unshift({ id: uid('edu'), ...deepClone(cv.ui.newEducation) });
+          persistState();
+          renderAll();
+        })
+      );
+
+      const eduList = el('div', 'edu-list');
+      cv.education.forEach((edu, idx) => {
+        if (edu.hidden && !editMode) return;
+        const item = el('article', `edu-item ${edu.hidden ? 'item-is-hidden' : ''}`);
+        const header = el('div', 'entry-header');
+        const degEl = el('h3', 'entry-role');
+        makeEditable(
+          degEl,
+          () => edu.degree,
+          (v) => {
+            edu.degree = v;
+          }
+        );
+        const perEl = el('span', 'entry-period');
+        makeEditable(
+          perEl,
+          () => edu.period,
+          (v) => {
+            edu.period = v;
+          }
+        );
+        header.appendChild(degEl);
+        header.appendChild(perEl);
+        if (editMode) {
+          header.appendChild(
+            createControlCluster(cv.ui, {
+              isHidden: Boolean(edu.hidden),
+              canMoveUp: idx > 0,
+              canMoveDown: idx < cv.education.length - 1,
+              onToggleHide: () => {
+                edu.hidden = !edu.hidden;
+                persistState();
+                renderAll();
+              },
+              onMoveUp: () => {
+                if (moveItem(cv.education, idx, -1)) {
+                  persistState();
+                  renderAll();
+                }
+              },
+              onMoveDown: () => {
+                if (moveItem(cv.education, idx, 1)) {
+                  persistState();
+                  renderAll();
+                }
+              },
+              onDelete: () => {
+                cv.education.splice(idx, 1);
+                persistState();
+                renderAll();
+              },
+            })
+          );
+        }
+        item.appendChild(header);
+
+        const instEl = el('p', 'entry-org');
+        instEl.style.marginBottom = '0';
+        makeEditable(
+          instEl,
+          () => edu.institution,
+          (v) => {
+            edu.institution = v;
+          }
+        );
+        item.appendChild(instEl);
+        eduList.appendChild(item);
+      });
+
+      eduCard.appendChild(eduList);
+      return eduCard;
+    };
+
+    if (isAts) {
+      const eduNode = buildEducationCard();
+      if (eduNode) mainCol.appendChild(eduNode);
+    }
+
+    // 4. Certificates Card (+ Proof Links)
     if (!cv.hiddenSections?.certificates || editMode) {
       const certCard = el(
         'section',
@@ -1189,12 +2130,30 @@ export function initCVBuilder(): void {
           item.appendChild(detailEl);
         }
 
+        if (cert.proofUrl && !editMode) {
+          const vLink = el('a', 'verify-link', cv.ui.verifyLabel);
+          vLink.href = cert.proofUrl;
+          vLink.target = '_blank';
+          vLink.rel = 'noopener noreferrer';
+          item.appendChild(vLink);
+        }
+
         if (editMode) {
           item.appendChild(
             createControlCluster(cv.ui, {
               isHidden: Boolean(cert.hidden),
               canMoveUp: idx > 0,
               canMoveDown: idx < cv.certificates.length - 1,
+              extraButton: {
+                label: cert.proofUrl ? `✓ ${cv.ui.proofLinkLabel}` : cv.ui.proofLinkLabel,
+                onClick: () => {
+                  const nextUrl = window.prompt(cv.ui.proofLinkPrompt, cert.proofUrl || '');
+                  if (nextUrl === null) return;
+                  cert.proofUrl = nextUrl.trim() || undefined;
+                  persistState();
+                  renderAll();
+                },
+              },
               onToggleHide: () => {
                 cert.hidden = !cert.hidden;
                 persistState();
@@ -1228,68 +2187,84 @@ export function initCVBuilder(): void {
       mainCol.appendChild(certCard);
     }
 
-    // 4. Education Card
-    if (!cv.hiddenSections?.education || editMode) {
-      const eduCard = el(
+    if (!isAts) {
+      const eduNode = buildEducationCard();
+      if (eduNode) mainCol.appendChild(eduNode);
+    }
+
+    // 5. Verified Endorsements & Official Credentials Appendix (Off by default, 1-click ON!)
+    if (!cv.hiddenSections?.endorsements || editMode) {
+      const endCard = el(
         'section',
-        `card ${cv.hiddenSections?.education ? 'section-is-hidden' : ''}`
+        `card ${cv.hiddenSections?.endorsements ? 'section-is-hidden' : ''}`
       );
-      eduCard.appendChild(
-        createSectionHeader(cv.educationTitle, 'education', cv, () => {
-          cv.education.unshift({ id: uid('edu'), ...deepClone(cv.ui.newEducation) });
+      endCard.setAttribute('data-endorsements-section', '1');
+      endCard.appendChild(
+        createSectionHeader(cv.endorsementsTitle, 'endorsements', cv, () => {
+          cv.endorsements.unshift({ id: uid('end'), ...deepClone(cv.ui.newEndorsement) });
           persistState();
           renderAll();
         })
       );
 
-      const eduList = el('div', 'edu-list');
-      cv.education.forEach((edu, idx) => {
-        if (edu.hidden && !editMode) return;
-        const item = el('article', `edu-item ${edu.hidden ? 'item-is-hidden' : ''}`);
+      const endList = el('div', 'edu-list');
+      cv.endorsements.forEach((endItem, idx) => {
+        if (endItem.hidden && !editMode) return;
+        const item = el('article', `edu-item ${endItem.hidden ? 'item-is-hidden' : ''}`);
         const header = el('div', 'entry-header');
-        const degEl = el('h3', 'entry-role');
+        const titleEl = el('h3', 'entry-role');
         makeEditable(
-          degEl,
-          () => edu.degree,
+          titleEl,
+          () => endItem.title,
           (v) => {
-            edu.degree = v;
+            endItem.title = v;
           }
         );
-        const perEl = el('span', 'entry-period');
+        const dateEl = el('span', 'entry-period');
         makeEditable(
-          perEl,
-          () => edu.period,
+          dateEl,
+          () => endItem.date,
           (v) => {
-            edu.period = v;
+            endItem.date = v;
           }
         );
-        header.appendChild(degEl);
-        header.appendChild(perEl);
+        header.appendChild(titleEl);
+        header.appendChild(dateEl);
         if (editMode) {
           header.appendChild(
             createControlCluster(cv.ui, {
-              isHidden: Boolean(edu.hidden),
+              isHidden: Boolean(endItem.hidden),
               canMoveUp: idx > 0,
-              canMoveDown: idx < cv.education.length - 1,
+              canMoveDown: idx < cv.endorsements.length - 1,
+              extraButton: {
+                label: endItem.proofUrl ? `✓ ${cv.ui.proofLinkLabel}` : cv.ui.proofLinkLabel,
+                onClick: () => {
+                  const nextUrl = window.prompt(cv.ui.proofLinkPrompt, endItem.proofUrl || '');
+                  if (nextUrl === null) return;
+                  endItem.proofUrl = nextUrl.trim() || undefined;
+                  persistState();
+                  renderAll();
+                },
+              },
               onToggleHide: () => {
-                edu.hidden = !edu.hidden;
+                endItem.hidden = !endItem.hidden;
                 persistState();
                 renderAll();
               },
               onMoveUp: () => {
-                if (moveItem(cv.education, idx, -1)) {
+                if (moveItem(cv.endorsements, idx, -1)) {
                   persistState();
                   renderAll();
                 }
               },
               onMoveDown: () => {
-                if (moveItem(cv.education, idx, 1)) {
+                if (moveItem(cv.endorsements, idx, 1)) {
                   persistState();
                   renderAll();
                 }
               },
               onDelete: () => {
-                cv.education.splice(idx, 1);
+                cv.endorsements.splice(idx, 1);
                 persistState();
                 renderAll();
               },
@@ -1298,24 +2273,43 @@ export function initCVBuilder(): void {
         }
         item.appendChild(header);
 
-        const instEl = el('p', 'entry-org');
-        instEl.style.marginBottom = '0';
+        const issuerEl = el('p', 'entry-org');
+        issuerEl.style.marginBottom = '0.25rem';
         makeEditable(
-          instEl,
-          () => edu.institution,
+          issuerEl,
+          () => endItem.issuer,
           (v) => {
-            edu.institution = v;
+            endItem.issuer = v;
           }
         );
-        item.appendChild(instEl);
-        eduList.appendChild(item);
+        item.appendChild(issuerEl);
+
+        const detEl = el('p', 'cert-detail');
+        makeEditable(
+          detEl,
+          () => endItem.detail,
+          (v) => {
+            endItem.detail = v;
+          }
+        );
+        item.appendChild(detEl);
+
+        if (endItem.proofUrl && !editMode) {
+          const vLink = el('a', 'verify-link', cv.ui.verifyLabel);
+          vLink.href = endItem.proofUrl;
+          vLink.target = '_blank';
+          vLink.rel = 'noopener noreferrer';
+          item.appendChild(vLink);
+        }
+
+        endList.appendChild(item);
       });
 
-      eduCard.appendChild(eduList);
-      mainCol.appendChild(eduCard);
+      endCard.appendChild(endList);
+      mainCol.appendChild(endCard);
     }
 
-    // 5. Volunteer & Civic Leadership Card
+    // 6. Leadership Card
     if (!cv.hiddenSections?.leadership || editMode) {
       const leadCard = el(
         'section',
@@ -1402,7 +2396,7 @@ export function initCVBuilder(): void {
       mainCol.appendChild(leadCard);
     }
 
-    // 6. Projects Card
+    // 7. Projects Card
     if (!cv.hiddenSections?.projects || editMode) {
       const projCard = el(
         'section',
@@ -1506,18 +2500,72 @@ export function initCVBuilder(): void {
       mainCol.appendChild(projCard);
     }
 
-    grid.appendChild(mainCol);
+    const sidebarNode = buildIdentityAndContactSidebar();
+    if (isAts) {
+      // ATS single-column reading order: Main Column (Header, Summary, Experience, Education, Certs...) THEN Skills & Languages!
+      grid.appendChild(mainCol);
+      grid.appendChild(sidebarNode);
+    } else {
+      grid.appendChild(sidebarNode);
+      grid.appendChild(mainCol);
+    }
+
     rootEl.replaceChildren(grid);
   };
 
   const renderAll = (): void => {
-    syncTopbarLabels();
+    syncDocumentAttributes();
     renderEditorBar();
-    renderCV();
+    if (state.docMode === 'cover-letter') {
+      renderCoverLetter();
+    } else {
+      renderCV();
+    }
   };
 
+  // Unlock gestures: Cmd/Ctrl + Shift + E OR triple-clicking "BG" monogram
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      studioUnlocked = true;
+      editMode = !editMode;
+      try {
+        localStorage.setItem(STORAGE_UNLOCK_KEY, '1');
+      } catch {}
+      renderAll();
+    }
+  });
+
+  let brandClicks = 0;
+  let brandClickTimer: number | undefined;
+  brandMarkEl?.addEventListener('click', (e) => {
+    brandClicks += 1;
+    window.clearTimeout(brandClickTimer);
+    brandClickTimer = window.setTimeout(() => {
+      brandClicks = 0;
+    }, 650);
+    if (brandClicks >= 3) {
+      e.preventDefault();
+      brandClicks = 0;
+      studioUnlocked = true;
+      editMode = true;
+      try {
+        localStorage.setItem(STORAGE_UNLOCK_KEY, '1');
+      } catch {}
+      renderAll();
+    }
+  });
+
   editToggleBtn?.addEventListener('click', () => {
+    if (!studioUnlocked) return;
     editMode = !editMode;
+    renderAll();
+  });
+
+  docModeBtn?.addEventListener('click', () => {
+    if (!studioUnlocked) return;
+    state.docMode = state.docMode === 'cv' ? 'cover-letter' : 'cv';
+    persistState();
     renderAll();
   });
 
@@ -1541,13 +2589,20 @@ export function initCVBuilder(): void {
 
   printBtn?.addEventListener('click', () => {
     const prevTitle = document.title;
-    const savedVer = savedVersions.find((v) => v.id === state.activeVersionId);
-    const suffix = savedVer
-      ? `_${savedVer.name.replace(/[^a-zA-Z0-9\u10A0-\u10FF_-]+/g, '_')}`
-      : state.activePreset !== 'full'
-        ? `_${state.activePreset}`
-        : '';
-    document.title = `Beka_Gelashvili_CV${suffix}`;
+    const lang = getLang();
+    const cv = state.cvData[lang];
+    if (state.docMode === 'cover-letter') {
+      const compSlug = cv.coverLetter.company.replace(/[^a-zA-Z0-9\u10A0-\u10FF_-]+/g, '_');
+      document.title = `Beka_Gelashvili_Cover_Letter_${compSlug}`;
+    } else {
+      const savedVer = savedVersions.find((v) => v.id === state.activeVersionId);
+      const suffix = savedVer
+        ? `_${savedVer.name.replace(/[^a-zA-Z0-9\u10A0-\u10FF_-]+/g, '_')}`
+        : state.activePreset !== 'full'
+          ? `_${state.activePreset}`
+          : '';
+      document.title = `Beka_Gelashvili_CV${suffix}`;
+    }
     window.print();
     document.title = prevTitle;
   });

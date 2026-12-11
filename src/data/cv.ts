@@ -1,21 +1,32 @@
 // ============================================================================
-// Personal CV / Resume Data — Beka Gelashvili
-// Populated from verified CV records & certificates.
-// Edit any role, certificate, skill, preset, or link directly in this file,
-// OR customize interactively in the browser via "✎ რედაქტორი".
+// Personal CV & Private Vacancy Studio Data — Beka Gelashvili
+// Populated from verified OneDrive CV records, diplomas & certificates.
 // ============================================================================
 
 export type Lang = 'ka' | 'en';
 export type CertificateCategory = 'tourism' | 'digital' | 'business';
 export type PresetKey = 'full' | 'operations' | 'digital' | 'tourism';
+export type CoverLetterTemplateKey = 'operations' | 'digital' | 'tourism' | 'international';
+export type LayoutMode = 'visual' | 'ats';
+export type DensityMode = 'normal' | 'compact';
+export type PhotoMode = 'portrait' | 'github' | 'custom' | 'none';
+export type DocMode = 'cv' | 'cover-letter';
+export type ApplicationStatus = 'sent' | 'interview' | 'offer' | 'rejected';
+
 export type SectionKey =
   | 'experience'
   | 'certificates'
+  | 'endorsements'
   | 'education'
   | 'leadership'
   | 'projects'
   | 'skills'
   | 'languages';
+
+export interface BulletBankItem {
+  tag: string;
+  text: string;
+}
 
 export interface ExperienceItem {
   id: string;
@@ -25,6 +36,7 @@ export interface ExperienceItem {
   period: string;
   location: string;
   highlights: string[];
+  bulletBank?: BulletBankItem[];
 }
 
 export interface CertificateItem {
@@ -35,6 +47,17 @@ export interface CertificateItem {
   date: string;
   category: CertificateCategory;
   detail?: string;
+  proofUrl?: string;
+}
+
+export interface EndorsementItem {
+  id: string;
+  hidden?: boolean;
+  title: string;
+  issuer: string;
+  date: string;
+  detail: string;
+  proofUrl?: string;
 }
 
 export interface ProjectItem {
@@ -77,11 +100,57 @@ export interface LeadershipItem {
   period: string;
 }
 
+export interface CoverLetterData {
+  company: string;
+  role: string;
+  recipient: string;
+  date: string;
+  subject: string;
+  greeting: string;
+  paragraphs: string[];
+  closing: string;
+  signature: string;
+}
+
 export interface EditorUILabels {
   editButton: string;
   doneButton: string;
+  lockStudioButton: string;
+  docModeCV: string;
+  docModeCL: string;
   presetsLabel: string;
   presets: Record<PresetKey, string>;
+  layoutLabel: string;
+  layoutVisual: string;
+  layoutAts: string;
+  densityNormal: string;
+  densityCompact: string;
+  photoLabel: string;
+  photoPortrait: string;
+  photoGithub: string;
+  photoUpload: string;
+  photoNone: string;
+  matcherToggle: string;
+  matcherTitle: string;
+  matcherCompanyPlaceholder: string;
+  matcherRolePlaceholder: string;
+  matcherTextPlaceholder: string;
+  matcherRunButton: string;
+  matcherMatchedLabel: string;
+  matcherMissingLabel: string;
+  appLogToggle: string;
+  appLogTitle: string;
+  appLogAddButton: string;
+  appLogUrlPlaceholder: string;
+  appLogOpenButton: string;
+  appLogEmpty: string;
+  appStatusLabels: Record<ApplicationStatus, string>;
+  clTemplatesLabel: string;
+  clAddParagraph: string;
+  bulletBankToggle: string;
+  proofLinkPrompt: string;
+  proofLinkLabel: string;
+  verifyLabel: string;
   savedVersionsLabel: string;
   savedPlaceholder: string;
   saveVersionButton: string;
@@ -107,6 +176,7 @@ export interface EditorUILabels {
   togglePhoneHide: string;
   newExperience: Omit<ExperienceItem, 'id'>;
   newCertificate: Omit<CertificateItem, 'id'>;
+  newEndorsement: Omit<EndorsementItem, 'id'>;
   newEducation: Omit<EducationItem, 'id'>;
   newLeadership: Omit<LeadershipItem, 'id'>;
   newProject: Omit<ProjectItem, 'id'>;
@@ -144,6 +214,8 @@ export interface LocalizedCV {
     business: string;
   };
   certificates: CertificateItem[];
+  endorsementsTitle: string;
+  endorsements: EndorsementItem[];
   projectsTitle: string;
   projects: ProjectItem[];
   educationTitle: string;
@@ -154,6 +226,7 @@ export interface LocalizedCV {
   skills: SkillGroup[];
   languagesTitle: string;
   languages: LanguageSkill[];
+  coverLetter: CoverLetterData;
   footerNote: string;
   ui: EditorUILabels;
 }
@@ -167,6 +240,14 @@ export interface VacancyPresetConfig {
   skillsOrder?: string[];
 }
 
+export interface CoverLetterTemplateConfig {
+  label: string;
+  subject: string;
+  greeting: string;
+  paragraphs: string[];
+  closing: string;
+}
+
 export const profileMeta = {
   phone: '+995 557 204 307',
   phoneHref: 'tel:+995557204307',
@@ -177,6 +258,7 @@ export const profileMeta = {
   githubHandle: '@bekagelashvili',
   siteUrl: 'https://bekagelashvili.github.io',
   avatarUrl: 'https://avatars.githubusercontent.com/u/61291277?v=4',
+  portraitUrl: '/beka-portrait.jpg',
 };
 
 export const cvData: Record<Lang, LocalizedCV> = {
@@ -188,8 +270,8 @@ export const cvData: Record<Lang, LocalizedCV> = {
     headline: 'ოპერაციებისა და პროექტების მენეჯერი · ციფრული სტრატეგი · სერტიფიცირებული გიდი',
     availability: 'ღიაა სტრატეგიული პარტნიორობებისა და პროექტებისთვის',
     location: 'ბათუმი / თბილისი, საქართველო',
-    hidePhone: false,
-    hiddenSections: {},
+    hidePhone: true,
+    hiddenSections: { endorsements: true },
     summaryTitle: 'პროფესიული პროფილი',
     summary:
       '10+ წლიანი მრავალპროფილური გამოცდილება ოპერაციების მართვაში (საქართველოს ბანკი, მსოფლიო საჭადრაკო ოლიმპიადა — 100–200 მოხალისის კოორდინაცია, UNDP), სათავგადასავლო ტურიზმსა და პარტნიორებთან ურთიერთობაში (LTD Pin Georgia, GMGA საფეხმავლო გამყოლი, აჭარის დაცული ტერიტორიების გიდი), ასევე ციფრულ სტრატეგიასა და ვებ-ინტერფეისების დიზაინში (ბსუ დიპლომი, GITA/GeoLab UI/UX, Google Digital Garage, EBRD Going Digital, Minimalism.ge).',
@@ -215,6 +297,20 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'საერთაშორისო პარტნიორებთან, სასტუმროებთან, რესტორნებთან და მიმწოდებლებთან კომუნიკაცია; კომპანიის წარდგენა საერთაშორისო გამოფენებზე.',
           'ჯავშნების, ლოჯისტიკის, ანგარიშსწორებისა და ოპერაციული დოკუმენტაციის სრული მართვა.',
         ],
+        bulletBank: [
+          {
+            tag: '#B2B / გაყიდვები',
+            text: 'საერთაშორისო ტურისტულ გამოფენებში მონაწილეობა, ახალი B2B პარტნიორების მოზიდვა და გრძელვადიანი კონტრაქტების მოლაპარაკება.',
+          },
+          {
+            tag: '#უსაფრთხოება / საველე',
+            text: 'მაღალმთიან და დაცულ ტერიტორიებზე ჯგუფის უსაფრთხოების, სატრანსპორტო ლოჯისტიკისა და საგანგებო სიტუაციების მართვა.',
+          },
+          {
+            tag: '#სერვისი / სტუმარმასპინძლობა',
+            text: 'VIP და საერთაშორისო ჯგუფების მაღალი სტანდარტით მომსახურება და სასტუმრო/რესტორნების ქსელთან ოპერატიული კოორდინაცია.',
+          },
+        ],
       },
       {
         id: 'exp-minimalism',
@@ -225,6 +321,16 @@ export const cvData: Record<Lang, LocalizedCV> = {
         highlights: [
           'ბრენდის სტრატეგიის, კონვერსიაზე ორიენტირებული ვებ-გვერდების და ციფრული კამპანიების დაგეგმვა და შესრულება.',
           'AI ავტომატიზაციის და მულტიპლატფორმული კონტენტის სისტემების დანერგვა ბიზნეს-ოპერაციებისთვის.',
+        ],
+        bulletBank: [
+          {
+            tag: '#Ads / ანალიტიკა',
+            text: 'Google Ads და Meta Pixel კამპანიების გამართვა, აუდიტორიის სეგმენტაცია და კონვერსიის ოპტიმიზაცია.',
+          },
+          {
+            tag: '#ვიდეო / დრონი',
+            text: 'სარეკლამო ვიდეო-კონტენტის, დრონით გადაღებისა და ქოფირაითინგის სრული წარმოება ბრენდებისთვის.',
+          },
         ],
       },
       {
@@ -248,6 +354,16 @@ export const cvData: Record<Lang, LocalizedCV> = {
           '10+ ადამიანისგან შემდგარი ახალგაზრდული გუნდის ყოველდღიური მუშაობის ორგანიზება, მეწარმეობის ტრენინგები და პროექტების წერა.',
           'მიღწევა: ქობულეთში ახალგაზრდული სივრცის შექმნა და სტუდენტური პროექტის „აერა“ გაშვება მუნიციპალიტეტის ყოველწლიური მხარდაჭერით.',
         ],
+        bulletBank: [
+          {
+            tag: '#ადმინისტრირება',
+            text: 'დონორ და მუნიციპალურ ორგანიზაციებთან ოფიციალური კომუნიკაცია, განრიგებისა და საანგარიშო დოკუმენტაციის წარმოება.',
+          },
+          {
+            tag: '#ტრენერობა',
+            text: 'ბიზნეს-მოდელის ტილოს (BMC), პრეზენტაციისა და კომერციული იდეების რეალიზების პრაქტიკული ვორქშოფების ჩატარება.',
+          },
+        ],
       },
       {
         id: 'exp-chess',
@@ -259,6 +375,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
           '100–200 მოხალისისგან შემდგარი გუნდის შერჩევა, გადამზადება, გრაფიკების მართვა და ყოველდღიური ზედამხედველობა.',
           'საერთაშორისო ღონისძიების სივრცეში (Venue) ოპერაციული სტანდარტების დაცვა.',
         ],
+        bulletBank: [
+          {
+            tag: '#კრიზის-მენეჯმენტი',
+            text: 'მაღალი დატვირთვის საერთაშორისო სივრცეში ნაკადების მართვა და არასტანდარტული ოპერაციული საკითხების მყისიერი მოგვარება.',
+          },
+        ],
       },
       {
         id: 'exp-bog',
@@ -269,6 +391,20 @@ export const cvData: Record<Lang, LocalizedCV> = {
         highlights: [
           'ფილიალის ობიექტისა და მატერიალური აქტივების ყოველდღიური მართვა; თანამშრომელთა სამუშაო პროცესის ზედამხედველობა და კოორდინაცია.',
           'უსაფრთხოების სტანდარტების კონტროლი, საგანგებო სიტუაციების რისკ-შეფასება, დისტანციური სერვისების კონსულტაცია და ანგარიშგება.',
+        ],
+        bulletBank: [
+          {
+            tag: '#ტერმინალები / ტექნიკური',
+            text: 'თვითმომსახურების ტერმინალების, დისტანციური საბანკო არხებისა და ფილიალის ტექნიკური ინფრასტრუქტურის გამართული მუშაობის მონიტორინგი.',
+          },
+          {
+            tag: '#კლიენტთა სერვისი',
+            text: 'სერვისცენტრში მომხმარებელთა ნაკადების მართვა, საჭიროებების პირველადი იდენტიფიცირება და მაღალი მომსახურების სტანდარტის უზრუნველყოფა.',
+          },
+          {
+            tag: '#უსაფრთხოება / რისკები',
+            text: 'ობიექტის უსაფრთხოების პროტოკოლების დაცვა, მატერიალური ფასეულობების აღრიცხვა და ხელმძღვანელობისთვის რეგულარული რეპორტინგი.',
+          },
         ],
       },
       {
@@ -413,6 +549,37 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'ფინანსების მართვა, ბაზრის კვლევა, შრომის სამართალი, არაფორმალური განათლება, GIS / Open Maps Caucasus',
       },
     ],
+    endorsementsTitle: 'რეკომენდაციები და დამოწმებული დოკუმენტები',
+    endorsements: [
+      {
+        id: 'end-bog',
+        title: 'სს „საქართველოს ბანკი“ — ოფიციალური სარეკომენდაციო წერილი',
+        issuer: 'ნ. ხორგუანი · საცალო საბანკო მომსახურების დეპარტამენტის დირექტორი',
+        date: '11.02.2019',
+        detail: '№ 28/1347 · ადმინისტრატორისა და სერვის-ადმინისტრატორის პოზიციები (12.2016 – 02.2019)',
+      },
+      {
+        id: 'end-iliauni',
+        title: 'აპოსტილით დამოწმებული ბაკალავრის დიპლომი — ბიზნესის ადმინისტრირება',
+        issuer: 'ილიას სახელმწიფო უნივერსიტეტი (Ilia State University)',
+        date: '2016',
+        detail: 'ოფიციალური ქართულ-ინგლისური დანართით და აპოსტილით',
+      },
+      {
+        id: 'end-bsu',
+        title: 'აპოსტილით დამოწმებული დიპლომი — ვებ-ინტერფეისის დიზაინერი',
+        issuer: 'ბათუმის შოთა რუსთაველის სახელმწიფო უნივერსიტეტი (BSU)',
+        date: '2020',
+        detail: 'III საფეხურის პროფესიული კვალიფიკაცია · აპოსტილით დამოწმებული',
+      },
+      {
+        id: 'end-guide-status',
+        title: 'ოფიციალური გიდის სერტიფიკატები და მცირე მეწარმის სტატუსი',
+        issuer: 'GMGA / ATS · აჭარის ტურიზმის დეპარტამენტი · შემოსავლების სამსახური',
+        date: '2025–2026',
+        detail: 'საფეხმავლო გამყოლი, დაცული ტერიტორიების გიდი (105 სთ) და UAV დრონის სერტიფიკატი #251119-İHA-3404',
+      },
+    ],
     projectsTitle: 'რჩეული პროექტები (GitHub)',
     projects: [
       {
@@ -548,26 +715,80 @@ export const cvData: Record<Lang, LocalizedCV> = {
       { id: 'lang-ru', name: 'რუსული', level: 'თავისუფლად (B2–C1)' },
       { id: 'lang-pl', name: 'პოლონური', level: 'საბაზისო (A1)' },
     ],
+    coverLetter: {
+      company: 'კომპანიის დასახელება',
+      role: 'სასურველი პოზიცია',
+      recipient: 'HR დეპარტამენტს / შერჩევის გუნდს',
+      date: '2026',
+      subject: 'განაცხადი პოზიციაზე: სასურველი პოზიცია',
+      greeting: 'მოგესალმებით,',
+      paragraphs: [
+        'გიგზავნით ჩემს რეზიუმეს თქვენს კომპანიაში გამოცხადებულ პოზიციაზე. ჩემი 10+ წლიანი პრაქტიკული გამოცდილება აერთიანებს ობიექტებისა და ოპერაციების მართვას (საქართველოს ბანკი), დიდი გუნდების კოორდინაციას (100–200 მოხალისის მართვა მსოფლიო საჭადრაკო ოლიმპიადაზე, UNDP პროგრამები) და საერთაშორისო პარტნიორებთან ურთიერთობას.',
+        'ყოველდღიურ საქმიანობაში გამოვირჩევი მაღალი პასუხისმგებლობით, რთულ სიტუაციებში სწრაფი და მშვიდი გადაწყვეტილებების მიღებით, სტანდარტების დაცვითა და თანამედროვე ციფრული/AI ინსტრუმენტების ეფექტური გამოყენებით.',
+        'მოხარული ვიქნები, გასაუბრებაზე დეტალურად განვიხილოთ, თუ როგორ შემიძლია წვლილის შეტანა თქვენი გუნდის მიზნების მიღწევაში.',
+      ],
+      closing: 'პატივისცემით,',
+      signature: 'ბექა გელაშვილი',
+    },
     footerNote: 'ბექა გელაშვილი · პერსონალური CV',
     ui: {
-      editButton: '✎ რედაქტორი',
+      editButton: '✎ CV სტუდია',
       doneButton: '✓ დასრულება',
-      presetsLabel: 'ვაკანსიის შაბლონი:',
+      lockStudioButton: '🔒 დამალვა',
+      docModeCV: '📄 CV',
+      docModeCL: '✉️ სამოტივაციო',
+      presetsLabel: 'შაბლონი:',
       presets: {
         full: 'სრული CV',
         operations: 'ოპერაციები & მენეჯმენტი',
         digital: 'ციფრული & ვები',
         tourism: 'ტურიზმი & გიდი',
       },
-      savedVersionsLabel: 'შენახული:',
-      savedPlaceholder: 'აირჩიეთ ვერსია…',
-      saveVersionButton: '💾 ვერსიის შენახვა',
+      layoutLabel: 'ფორმატი:',
+      layoutVisual: '2 სვეტი (ვიზუალური)',
+      layoutAts: '1 სვეტი (ATS სკანერი)',
+      densityNormal: 'სტანდარტული',
+      densityCompact: '1 გვერდში ჩატევა',
+      photoLabel: 'ფოტო:',
+      photoPortrait: 'პორტრეტი',
+      photoGithub: 'GitHub',
+      photoUpload: '📷 ატვირთვა…',
+      photoNone: 'უფოტო',
+      matcherToggle: '🎯 ვაკანსიაზე მორგება',
+      matcherTitle: 'ვაკანსიის ტექსტზე ავტომატური მორგება (jobs.ge / LinkedIn)',
+      matcherCompanyPlaceholder: 'კომპანია (მაგ: Best Western)',
+      matcherRolePlaceholder: 'პოზიცია (მაგ: ოპერაციების მენეჯერი)',
+      matcherTextPlaceholder: 'ჩასვით აქ ვაკანსიის მოთხოვნები და აღწერა…',
+      matcherRunButton: '⚡ CV-ს ავტო-მორგება',
+      matcherMatchedLabel: 'ნაპოვნი თანხვედრები:',
+      matcherMissingLabel: 'ვაკანსიაში ნახსენები უნარები (დააკლიკეთ დასამატებლად):',
+      appLogToggle: '📋 გაგზავნილების ისტორია',
+      appLogTitle: 'სად რა გავაგზავნე — გაგზავნილი CV-ების არქივი',
+      appLogAddButton: '+ ისტორიაში ჩანიშვნა',
+      appLogUrlPlaceholder: 'ვაკანსიის ბმული (არასავალდებულო)',
+      appLogOpenButton: '📂 ამ ვერსიის გახსნა',
+      appLogEmpty: 'ჯერ ჩანიშნული განაცხადი არ არის. PDF-ის გაგზავნისას შეინახეთ აქ ზუსტი ასლი.',
+      appStatusLabels: {
+        sent: 'გაგზავნილი',
+        interview: 'გასაუბრება',
+        offer: 'შეთავაზება',
+        rejected: 'დასრულებული',
+      },
+      clTemplatesLabel: 'წერილის შაბლონი:',
+      clAddParagraph: '+ აბზაცის დამატება',
+      bulletBankToggle: '🎯 აქცენტების ბანკი',
+      proofLinkPrompt: 'ჩასვით დოკუმენტის/სერტიფიკატის ბმული (Drive / OneDrive / URL):',
+      proofLinkLabel: '🔗 ბმული',
+      verifyLabel: 'დოკუმენტი ↗',
+      savedVersionsLabel: 'ვერსიები:',
+      savedPlaceholder: 'შენახული ვერსია…',
+      saveVersionButton: '💾 შენახვა',
       deleteVersionButton: 'წაშლა',
-      exportJsonButton: '⬇ JSON',
-      importJsonButton: '⬆ JSON',
+      exportJsonButton: '⬇ Backup',
+      importJsonButton: '⬆ Restore',
       resetButton: '↺ საწყისი',
-      resetConfirm: 'დავაბრუნოთ CV საწყის სრულ ვერსიაზე? შეუნახავი ცვლილებები გაიწმინდება.',
-      savePrompt: 'შეიყვანეთ ამ ვაკანსიის ვერსიის სახელი (მაგ: Best Western Manager):',
+      resetConfirm: 'დავაბრუნოთ CV საწყის სრულ ვერსიაზე? მიმდინარე ცვლილებები გაიწმინდება.',
+      savePrompt: 'შეიყვანეთ ამ ვერსიის სახელი (მაგ: Best Western Manager):',
       addItem: '+ დამატება',
       addBullet: '+ პუნქტი',
       addSkill: '+ უნარი',
@@ -580,9 +801,9 @@ export const cvData: Record<Lang, LocalizedCV> = {
       moveDown: 'ქვემოთ',
       deleteItem: 'წაშლა',
       editHint:
-        'რედაქტირების რეჟიმი: დააკლიკეთ ნებისმიერ ტექსტს ჩასასწორებლად, დამალეთ ზედმეტი ბლოკები და დააჭირეთ „PDF / ბეჭდვა“.',
+        'პირადი CV სტუდია: დააკლიკეთ ნებისმიერ ტექსტს ჩასასწორებლად, აირჩიეთ ფორმატი/შაბლონი და დააჭირეთ „PDF / ბეჭდვა“.',
       togglePhoneShow: 'ჩანს',
-      togglePhoneHide: 'დამალვა',
+      togglePhoneHide: 'დამალულია',
       newExperience: {
         role: 'ახალი პოზიცია (დააკლიკეთ შესაცვლელად)',
         organization: 'კომპანია / ორგანიზაცია',
@@ -596,6 +817,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
         date: '2026',
         category: 'business',
         detail: 'დამატებითი აღწერა ან ID',
+      },
+      newEndorsement: {
+        title: 'ახალი რეკომენდაცია / დოკუმენტი',
+        issuer: 'ორგანიზაცია / რეკომენდატორი',
+        date: '2026',
+        detail: 'დოკუმენტის დეტალები',
       },
       newEducation: {
         degree: 'სასწავლო პროგრამა / ხარისხი',
@@ -632,8 +859,8 @@ export const cvData: Record<Lang, LocalizedCV> = {
     headline: 'Operations & Project Manager · Digital Strategist · Certified Guide',
     availability: 'Open to strategic partnerships & select projects',
     location: 'Batumi / Tbilisi, Georgia',
-    hidePhone: false,
-    hiddenSections: {},
+    hidePhone: true,
+    hiddenSections: { endorsements: true },
     summaryTitle: 'Executive Summary',
     summary:
       '10+ years of cross-functional experience spanning facility and team operations (Bank of Georgia, World Chess Olympiad 100–200 volunteers, UNDP), adventure tourism & partner relations (LTD Pin Georgia, GMGA Trekking Guide, Ajara Protected Areas Guide), and digital strategy / web interface design (BSU Diploma, GITA/GeoLab UI/UX, Google Digital Garage, EBRD Going Digital, Minimalism.ge).',
@@ -659,6 +886,20 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Manage ongoing partnerships with international agencies, hotels, restaurants, and local suppliers; represent the company at international tourism expos.',
           'Oversee bookings, field logistics, settlements, and operational documentation.',
         ],
+        bulletBank: [
+          {
+            tag: '#B2B / Partnerships',
+            text: 'Represented the company at international travel exhibitions, negotiating B2B agency contracts and supplier agreements.',
+          },
+          {
+            tag: '#Safety / Field Ops',
+            text: 'Managed mountain and protected-area safety protocols, transport fleet coordination, and real-time contingency response.',
+          },
+          {
+            tag: '#Guest Experience',
+            text: 'Delivered high-touch hospitality for international groups across hotels, restaurants, and multi-day regional routes.',
+          },
+        ],
       },
       {
         id: 'exp-minimalism',
@@ -669,6 +910,16 @@ export const cvData: Record<Lang, LocalizedCV> = {
         highlights: [
           'Deliver brand strategy, conversion-focused websites, and digital marketing campaigns.',
           'Build AI-assisted automation and multi-platform content systems to accelerate business execution.',
+        ],
+        bulletBank: [
+          {
+            tag: '#Ads / Analytics',
+            text: 'Configured Google Ads and Meta Pixel conversion tracking, audience segmentation, and performance reporting.',
+          },
+          {
+            tag: '#Video / Drone',
+            text: 'Produced short-form commercial video, licensed UAV/drone footage, and bilingual copywriting.',
+          },
         ],
       },
       {
@@ -692,6 +943,16 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Organized daily workflows for a 10+ person youth team, taught entrepreneurship, and led project writing and partner relations.',
           'Outcome: Co-established a Kobuleti youth hub and launched the youth-led project "Aera" backed by recurring annual municipal funding.',
         ],
+        bulletBank: [
+          {
+            tag: '#Administration',
+            text: 'Maintained donor and municipal compliance reporting, schedules, and multi-stakeholder documentation.',
+          },
+          {
+            tag: '#Facilitation',
+            text: 'Facilitated Business Model Canvas, pitching, and applied entrepreneurship workshops.',
+          },
+        ],
       },
       {
         id: 'exp-chess',
@@ -703,6 +964,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Recruited, trained, scheduled, and supervised a workforce of 100–200 volunteers.',
           'Maintained international operational and venue standards throughout the global tournament.',
         ],
+        bulletBank: [
+          {
+            tag: '#Venue Operations',
+            text: 'Directed high-volume crowd flow and rapid incident resolution across international tournament venues.',
+          },
+        ],
       },
       {
         id: 'exp-bog',
@@ -713,6 +980,20 @@ export const cvData: Record<Lang, LocalizedCV> = {
         highlights: [
           'Managed branch facility operations and material assets; supervised branch staff workflows and daily task coordination.',
           'Monitored safety standards, conducted emergency risk assessments, guided clients on remote banking, and prepared management reports.',
+        ],
+        bulletBank: [
+          {
+            tag: '#Terminals / Channels',
+            text: 'Monitored self-service payment terminals, remote banking channels, and branch technical equipment uptime.',
+          },
+          {
+            tag: '#Client Service',
+            text: 'Managed service-hall customer flow, identified client needs, and upheld strict service-quality SLAs.',
+          },
+          {
+            tag: '#Risk & Compliance',
+            text: 'Enforced branch security protocols, asset inventory controls, and executive administrative reporting.',
+          },
         ],
       },
       {
@@ -857,6 +1138,37 @@ export const cvData: Record<Lang, LocalizedCV> = {
           'Financial management, market research, labor law, non-formal education, GIS / Open Maps Caucasus',
       },
     ],
+    endorsementsTitle: 'Endorsements & Verified Credentials',
+    endorsements: [
+      {
+        id: 'end-bog',
+        title: 'JSC Bank of Georgia — Official Letter of Recommendation',
+        issuer: 'N. Khorguani · Director, Retail Banking Services Department',
+        date: '11.02.2019',
+        detail: 'Ref #28/1347 · Administrator & Service Administrator roles (12.2016 – 02.2019)',
+      },
+      {
+        id: 'end-iliauni',
+        title: 'Apostille-Certified Bachelor’s Diploma — Business Administration',
+        issuer: 'Ilia State University',
+        date: '2016',
+        detail: 'Official English/Georgian transcript & Hague Apostille certification',
+      },
+      {
+        id: 'end-bsu',
+        title: 'Apostille-Certified Diploma — Web Interface Designer',
+        issuer: 'Batumi Shota Rustaveli State University (BSU)',
+        date: '2020',
+        detail: 'Level III Vocational Qualification · Hague Apostille certified',
+      },
+      {
+        id: 'end-guide-status',
+        title: 'Certified Mountain/Protected Areas Guide & Registered Small Business Status',
+        issuer: 'GMGA / ATS · Ajara Dept. of Tourism · Revenue Service of Georgia',
+        date: '2025–2026',
+        detail: 'Certified Trekking Guide, Ajara Protected Areas Guide (105 hrs) & UAV Certificate #251119-İHA-3404',
+      },
+    ],
     projectsTitle: 'Selected Projects (GitHub)',
     projects: [
       {
@@ -992,26 +1304,80 @@ export const cvData: Record<Lang, LocalizedCV> = {
       { id: 'lang-ru', name: 'Russian', level: 'Fluent (B2–C1)' },
       { id: 'lang-pl', name: 'Polish', level: 'Basic (A1)' },
     ],
+    coverLetter: {
+      company: 'Target Company',
+      role: 'Target Position',
+      recipient: 'Hiring Team / HR Department',
+      date: '2026',
+      subject: 'Application for Target Position',
+      greeting: 'Dear Hiring Team,',
+      paragraphs: [
+        'I am writing to express my interest in the open role at your organization. Over the past 10+ years, I have built hands-on experience across facility and branch operations (Bank of Georgia), large-scale team supervision (100–200 volunteers at the World Chess Olympiad, UNDP youth programs), and international partner management.',
+        'Colleagues and partners rely on my operational discipline, calm crisis resolution, strict adherence to quality standards, and ability to adopt modern digital and AI workflows to streamline daily work.',
+        'I would welcome the opportunity to discuss how my background can contribute to your team’s goals. Thank you for your time and consideration.',
+      ],
+      closing: 'Sincerely,',
+      signature: 'Beka Gelashvili',
+    },
     footerNote: 'Beka Gelashvili · Personal CV',
     ui: {
-      editButton: '✎ Edit CV',
+      editButton: '✎ CV Studio',
       doneButton: '✓ Done',
-      presetsLabel: 'Vacancy Preset:',
+      lockStudioButton: '🔒 Lock',
+      docModeCV: '📄 CV',
+      docModeCL: '✉️ Cover Letter',
+      presetsLabel: 'Preset:',
       presets: {
         full: 'Full CV',
         operations: 'Operations & Management',
         digital: 'Digital & Web',
         tourism: 'Tourism & Guide',
       },
-      savedVersionsLabel: 'Saved:',
+      layoutLabel: 'Layout:',
+      layoutVisual: '2-Column (Visual)',
+      layoutAts: '1-Column (ATS Scanner)',
+      densityNormal: 'Standard',
+      densityCompact: 'Fit 1-Page',
+      photoLabel: 'Photo:',
+      photoPortrait: 'Portrait',
+      photoGithub: 'GitHub',
+      photoUpload: '📷 Upload…',
+      photoNone: 'No Photo',
+      matcherToggle: '🎯 Vacancy Matcher',
+      matcherTitle: 'Auto-Tailor CV to Job Description (jobs.ge / LinkedIn)',
+      matcherCompanyPlaceholder: 'Company (e.g. Best Western)',
+      matcherRolePlaceholder: 'Target Role (e.g. Operations Manager)',
+      matcherTextPlaceholder: 'Paste the job description and requirements here…',
+      matcherRunButton: '⚡ Auto-Tailor CV',
+      matcherMatchedLabel: 'Matched keywords:',
+      matcherMissingLabel: 'Keywords mentioned in vacancy (click to add to Skills):',
+      appLogToggle: '📋 Sent Applications',
+      appLogTitle: 'Sent CVs & Application Snapshot Tracker',
+      appLogAddButton: '+ Save Sent Snapshot',
+      appLogUrlPlaceholder: 'Job posting URL (optional)',
+      appLogOpenButton: '📂 Restore Snapshot',
+      appLogEmpty: 'No logged applications yet. Save a frozen snapshot whenever you send a PDF.',
+      appStatusLabels: {
+        sent: 'Sent',
+        interview: 'Interview',
+        offer: 'Offer',
+        rejected: 'Closed',
+      },
+      clTemplatesLabel: 'Letter Template:',
+      clAddParagraph: '+ Add Paragraph',
+      bulletBankToggle: '🎯 Bullet Bank',
+      proofLinkPrompt: 'Paste verification document URL (Drive / OneDrive / Web):',
+      proofLinkLabel: '🔗 Link',
+      verifyLabel: 'Verify ↗',
+      savedVersionsLabel: 'Versions:',
       savedPlaceholder: 'Load saved version…',
-      saveVersionButton: '💾 Save Version',
+      saveVersionButton: '💾 Save',
       deleteVersionButton: 'Delete',
-      exportJsonButton: '⬇ JSON',
-      importJsonButton: '⬆ JSON',
+      exportJsonButton: '⬇ Backup',
+      importJsonButton: '⬆ Restore',
       resetButton: '↺ Reset',
-      resetConfirm: 'Reset CV back to the default master profile? Unsaved edits will be cleared.',
-      savePrompt: 'Enter a name for this tailored vacancy CV (e.g. Best Western Manager):',
+      resetConfirm: 'Reset CV back to the default master profile? Current unsaved edits will be cleared.',
+      savePrompt: 'Enter a name for this version (e.g. Best Western Manager):',
       addItem: '+ Add',
       addBullet: '+ Bullet',
       addSkill: '+ Skill',
@@ -1024,7 +1390,7 @@ export const cvData: Record<Lang, LocalizedCV> = {
       moveDown: 'Move down',
       deleteItem: 'Delete',
       editHint:
-        'Edit Mode: click any text to edit inline, hide or reorder items, and click "PDF / Print CV" when ready.',
+        'Private CV Studio: click any text to edit inline, choose layout/preset, and click "PDF / Print CV".',
       togglePhoneShow: 'Visible',
       togglePhoneHide: 'Hidden',
       newExperience: {
@@ -1040,6 +1406,12 @@ export const cvData: Record<Lang, LocalizedCV> = {
         date: '2026',
         category: 'business',
         detail: 'Credential details or ID',
+      },
+      newEndorsement: {
+        title: 'New Endorsement / Verified Document',
+        issuer: 'Organization / Referee',
+        date: '2026',
+        detail: 'Reference details',
       },
       newEducation: {
         degree: 'Degree / Program',
@@ -1074,13 +1446,13 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
     ka: {
       headline: cvData.ka.headline,
       summary: cvData.ka.summary,
-      hiddenSections: {},
+      hiddenSections: { endorsements: true },
       hiddenIds: [],
     },
     en: {
       headline: cvData.en.headline,
       summary: cvData.en.summary,
-      hiddenSections: {},
+      hiddenSections: { endorsements: true },
       hiddenIds: [],
     },
   },
@@ -1089,7 +1461,7 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
       headline: 'ობიექტების, ოპერაციებისა და პროექტების მენეჯერი · გუნდის კოორდინაცია',
       summary:
         'მრავალწლიანი გამოცდილება ობიექტებისა და ყოველდღიური ოპერაციების მართვაში, 100–200+ კაციანი გუნდების კოორდინაციაში, უსაფრთხოების სტანდარტების კონტროლსა და პარტნიორებთან ურთიერთობაში (საქართველოს ბანკი, მსოფლიო საჭადრაკო ოლიმპიადა, UNDP, LTD Pin Georgia). ორიენტირებული ვარ წესრიგზე, სტანდარტებზე და რთული სიტუაციების სწრაფ გადაჭრაზე.',
-      hiddenSections: { projects: true },
+      hiddenSections: { projects: true, endorsements: false },
       hiddenIds: [
         'cert-ajara-guide',
         'cert-gnta-social',
@@ -1101,6 +1473,7 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
         'cert-geolab-uiux',
         'cert-linkedin-video',
         'skill-digital',
+        'end-guide-status',
       ],
       experienceOrder: [
         'exp-bog',
@@ -1117,7 +1490,7 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
       headline: 'Facility, Operations & Project Manager · Team Coordination',
       summary:
         'Proven track record in daily facility and operational management, supervising teams of 100–200+ people, safety and risk compliance, and vendor/partner coordination (Bank of Georgia, World Chess Olympiad, UNDP, LTD Pin Georgia). Focused on operational discipline, service quality, and calm problem resolution.',
-      hiddenSections: { projects: true },
+      hiddenSections: { projects: true, endorsements: false },
       hiddenIds: [
         'cert-ajara-guide',
         'cert-gnta-social',
@@ -1129,6 +1502,7 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
         'cert-geolab-uiux',
         'cert-linkedin-video',
         'skill-digital',
+        'end-guide-status',
       ],
       experienceOrder: [
         'exp-bog',
@@ -1147,13 +1521,8 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
       headline: 'ციფრული სტრატეგი, UI/UX ვებ-დიზაინერი და პროექტების მენეჯერი',
       summary:
         'ვებ-ინტერფეისების დიზაინის დიპლომითა და ბიზნესის ადმინისტრირების განათლებით ვაერთიანებ მარკეტინგულ სტრატეგიას, კონვერსიაზე ორიენტირებულ ვებ-პროდუქტებს, კონტენტ-წარმოებასა და AI ავტომატიზაციას. სერტიფიცირებული Google Digital Garage, Meta Blueprint, EBRD Going Digital და GITA/GeoLab პროგრამებში.',
-      hiddenSections: { leadership: true },
-      hiddenIds: [
-        'cert-ajara-guide',
-        'cert-trekking',
-        'exp-bog',
-        'exp-early',
-      ],
+      hiddenSections: { leadership: true, endorsements: true },
+      hiddenIds: ['cert-ajara-guide', 'cert-trekking', 'exp-bog', 'exp-early'],
       experienceOrder: [
         'exp-minimalism',
         'exp-ai-sapiens',
@@ -1169,13 +1538,8 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
       headline: 'Digital Strategist, UI/UX Web Designer & Product Builder',
       summary:
         'Combining formal training in Web Interface Design (BSU) and Business Administration with hands-on execution across conversion-focused websites, Meta/Google performance marketing, video storytelling, and AI workflow automation. Certified by Google Digital Garage, Meta Blueprint, EBRD, and GITA/GeoLab.',
-      hiddenSections: { leadership: true },
-      hiddenIds: [
-        'cert-ajara-guide',
-        'cert-trekking',
-        'exp-bog',
-        'exp-early',
-      ],
+      hiddenSections: { leadership: true, endorsements: true },
+      hiddenIds: ['cert-ajara-guide', 'cert-trekking', 'exp-bog', 'exp-early'],
       experienceOrder: [
         'exp-minimalism',
         'exp-ai-sapiens',
@@ -1190,10 +1554,10 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
   },
   tourism: {
     ka: {
-      headline: 'სერტიფიცირებული საფეხმავლო გიდი · ტურ-ოპერაციების და პარტნიორების მენეჯერი',
+      headline: 'სერტიფიციცირებული საფეხმავლო გიდი · ტურ-ოპერაციების და პარტნიორების მენეჯერი',
       summary:
         'GMGA / ATS საფეხმავლო გამყოლი და აჭარის დაცული ტერიტორიების სერტიფიცირებული გიდი (105 საათი), 2018 წლიდან პრაქტიკული გამოცდილებით ტურების ორგანიზებაში, საერთაშორისო პარტნიორებთან მუშაობაში, საველე ლოჯისტიკასა და დრონით ფოტო-ვიდეო გადაღებაში.',
-      hiddenSections: { projects: true },
+      hiddenSections: { projects: true, endorsements: true },
       hiddenIds: [
         'cert-meta-pixel',
         'cert-ebrd',
@@ -1216,7 +1580,7 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
       headline: 'Certified Trekking & Protected Areas Guide · Tour Operations Manager',
       summary:
         'GMGA / ATS Certified Trekking Guide and Certified Guide in the Protected Areas of Ajara (105 hrs) with hands-on experience since 2018 leading multi-region itineraries, managing international OTA/agency partnerships, field logistics, and licensed UAV/drone media.',
-      hiddenSections: { projects: true },
+      hiddenSections: { projects: true, endorsements: true },
       hiddenIds: [
         'cert-meta-pixel',
         'cert-ebrd',
@@ -1234,6 +1598,108 @@ export const vacancyPresets: Record<PresetKey, Record<Lang, VacancyPresetConfig>
         'exp-early',
       ],
       skillsOrder: ['skill-ops', 'skill-soft', 'skill-digital', 'skill-tech'],
+    },
+  },
+};
+
+export const coverLetterTemplates: Record<
+  CoverLetterTemplateKey,
+  Record<Lang, CoverLetterTemplateConfig>
+> = {
+  operations: {
+    ka: {
+      label: 'ოპერაციები / მენეჯმენტი',
+      subject: 'განაცხადი პოზიციაზე: {role} — {company}',
+      greeting: 'მოგესალმებით,',
+      paragraphs: [
+        'დიდი ინტერესით გიგზავნით ჩემს რეზიუმეს {company}-ში გამოცხადებულ „{role}“ პოზიციაზე. ჩემი პროფესიული გამოცდილება აერთიანებს ობიექტებისა და სერვისის ყოველდღიურ ადმინისტრირებას (სს „საქართველოს ბანკი“), მასშტაბური გუნდების კოორდინაციას (100–200 მოხალისის მართვა მსოფლიო საჭადრაკო ოლიმპიადაზე) და პარტნიორებთან გრძელვადიან თანამშრომლობას.',
+        'პრაქტიკაში გამოვირჩევი ოპერაციული დისციპლინით, უსაფრთხოებისა და ხარისხის სტანდარტების მკაცრი დაცვით, ტექნიკური და ადმინისტრაციული პროცესების გამართვითა და არასტანდარტული სიტუაციების მშვიდად, ადგილზე გადაჭრით.',
+        'მოხარული ვიქნები, პირად გასაუბრებაზე დეტალურად განვიხილოთ, თუ როგორ შემიძლია წვლილის შეტანა {company}-ის გუნდის ეფექტურ მუშაობაში.',
+      ],
+      closing: 'პატივისცემით,',
+    },
+    en: {
+      label: 'Operations / Management',
+      subject: 'Application for {role} — {company}',
+      greeting: 'Dear Hiring Team,',
+      paragraphs: [
+        'I am pleased to submit my application for the {role} position at {company}. My background combines daily branch and facility operations at Bank of Georgia, supervising 100–200 personnel during the World Chess Olympiad, and managing multi-partner operations across Georgia.',
+        'I bring strong operational discipline, risk and quality compliance, calm on-site problem resolution, and clear administrative reporting.',
+        'I would welcome the opportunity to discuss how my operational leadership can support {company}’s objectives.',
+      ],
+      closing: 'Sincerely,',
+    },
+  },
+  digital: {
+    ka: {
+      label: 'ციფრული / მარკეტინგი',
+      subject: 'განაცხადი პოზიციაზე: {role} — {company}',
+      greeting: 'მოგესალმებით,',
+      paragraphs: [
+        'გიგზავნით ჩემს კანდიდატურას {company}-ში „{role}“ პოზიციაზე. ბიზნესის ადმინისტრირების ბაკალავრის ხარისხთან და ვებ-ინტერფეისების დიზაინის დიპლომთან ერთად, მაქვს პრაქტიკული გამოცდილება ციფრული კამპანიების, კონვერსიაზე ორიენტირებული ვებ-პროექტების (Minimalism.ge), ვიდეო/დრონ კონტენტისა და AI ავტომატიზაციის მიმართულებით.',
+        'სერტიფიცირებული ვარ Google Digital Garage, Meta Blueprint, EBRD Going Digital და GITA / GeoLab UI/UX პროგრამებში, რაც მეხმარება ბიზნეს-მიზნები სწრაფად ვაქციო გაზომვად ციფრულ შედეგებად.',
+        'სიამოვნებით გაგიზიარებთ ჩემს ხედვასა და პორტფოლიოს გასაუბრებაზე.',
+      ],
+      closing: 'პატივისცემით,',
+    },
+    en: {
+      label: 'Digital / Marketing',
+      subject: 'Application for {role} — {company}',
+      greeting: 'Dear Hiring Team,',
+      paragraphs: [
+        'I am excited to apply for the {role} role at {company}. With formal degrees in Business Administration and Web Interface Design (BSU), I combine performance marketing (Google Ads, Meta Pixel), UI/UX web building, licensed drone/video storytelling, and AI workflow automation.',
+        'Backed by certifications from Google Digital Garage, Meta Blueprint, EBRD Going Digital, and GITA/GeoLab, I focus on turning creative concepts into measurable growth.',
+        'I look forward to discussing how I can contribute to {company}’s digital growth.',
+      ],
+      closing: 'Sincerely,',
+    },
+  },
+  tourism: {
+    ka: {
+      label: 'ტურიზმი / სტუმარმასპინძლობა',
+      subject: 'განაცხადი პოზიციაზე: {role} — {company}',
+      greeting: 'მოგესალმებით,',
+      paragraphs: [
+        'გიგზავნით ჩემს რეზიუმეს {company}-ში „{role}“ პოზიციაზე. 2018 წლიდან ვმართავ ტურისტულ მარშრუტებს, საერთაშორისო პარტნიორებთან ურთიერთობასა და საველე ლოჯისტიკას (LTD Pin Georgia), ვარ ATS/GMGA სერტიფიცირებული საფეხმავლო გამყოლი და აჭარის დაცული ტერიტორიების სერტიფიცირებული გიდი.',
+        'თავისუფლად ვფლობ ინგლისურ და რუსულ ენებს, კარგად ვიცნობ სასტუმრო-სარესტორნო და საერთაშორისო ჯავშნების ეკოსისტემას და გამოვირჩევი სტუმრების უმაღლესი კმაყოფილების უზრუნველყოფით.',
+        'მოხარული ვიქნები, გასაუბრებაზე განვიხილოთ ჩვენი თანამშრომლობის დეტალები.',
+      ],
+      closing: 'პატივისცემით,',
+    },
+    en: {
+      label: 'Tourism / Hospitality',
+      subject: 'Application for {role} — {company}',
+      greeting: 'Dear Hiring Team,',
+      paragraphs: [
+        'I am writing to apply for the {role} role at {company}. Since 2018, I have organized regional tours, managed international agency and hospitality partnerships at LTD Pin Georgia, and earned certifications as an ATS/GMGA Trekking Guide and Protected Areas Guide of Ajara (105 hrs).',
+        'Fluent in English and Russian (plus native Georgian and basic Polish), I combine strong guest relations, vendor logistics, and international expo representation.',
+        'I would be delighted to discuss how my experience can strengthen {company}’s guest operations.',
+      ],
+      closing: 'Sincerely,',
+    },
+  },
+  international: {
+    ka: {
+      label: 'პროექტები / NGO / საერთაშორისო',
+      subject: 'განაცხადი პოზიციაზე: {role} — {company}',
+      greeting: 'მოგესალმებით,',
+      paragraphs: [
+        'გიგზავნით ჩემს განაცხადს {company}-ში გამოცხადებულ „{role}“ პოზიციაზე. მაქვს UNDP-ის, ბათუმის მერიისა და Erasmus+ საერთაშორისო პროგრამების (პოლონეთი, კვიპროსი, უკრაინა, თურქეთი) ფარგლებში ახალგაზრდული და საგანმანათლებლო პროექტების მართვის, ტრენერობისა და მუნიციპალურ/დონორ ორგანიზაციებთან თანამშრომლობის მდიდარი გამოცდილება.',
+        'ჩემს მიერ კოორდინირებულ პროექტებს შორისაა „AI vs Sapiens“ და ქობულეთის ახალგაზრდული სივრცის/პროექტ „აერას“ დაფუძნება, ასევე საუკეთესო სოციალური საწარმოს ბიზნეს-გეგმის ჯილდო (Erasmus+ 2025).',
+        'სიამოვნებით განვიხილავ გასაუბრებაზე, თუ როგორ შემიძლია თქვენი პროგრამის გაძლიერება.',
+      ],
+      closing: 'პატივისცემით,',
+    },
+    en: {
+      label: 'Projects / NGO / International',
+      subject: 'Application for {role} — {company}',
+      greeting: 'Dear Selection Committee,',
+      paragraphs: [
+        'I am applying for the {role} opportunity with {company}. My background includes coordinating UNDP youth entrepreneurship programs in Kobuleti, directing the municipality-funded "AI vs Sapiens" project in Batumi, and serving as Youth Leader at EuroWeek School of Leaders in Poland as well as multiple Erasmus+ exchanges across Cyprus, Ukraine, and Turkey.',
+        'I bring proven experience in project writing, stakeholder reporting, workshop facilitation, and community mobilization — including winning Best Social Enterprise Business Plan (2025).',
+        'Thank you for considering my application; I look forward to speaking with you.',
+      ],
+      closing: 'Sincerely,',
     },
   },
 };

@@ -19,7 +19,7 @@ export interface TenderRadarState {
   profiles: CpvInterestProfile[];
 }
 
-const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v1';
+const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v2';
 
 export function loadTenderRadarState(): TenderRadarState {
   try {
@@ -351,7 +351,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         row.appendChild(top);
 
         row.appendChild(el('div', 'radar-mini-title', item.tender.title));
-        const metaTxt = `${item.tender.buyer} · ${
+        const metaTxt = `${item.tender.buyer} · ${item.tender.code} · ${
           item.daysLeft !== null
             ? isKa
               ? `დარჩა ${item.daysLeft} დღე`
@@ -361,6 +361,16 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         row.appendChild(el('div', 'radar-mini-meta', metaTxt));
 
         const act = el('div', 'radar-mini-actions');
+        const openLink = el(
+          'a',
+          'btn',
+          isKa ? '🔗 გახსნა პორტალზე ↗' : '🔗 Open Tender ↗'
+        );
+        openLink.href = item.tender.url;
+        openLink.target = '_blank';
+        openLink.rel = 'noopener noreferrer';
+        openLink.style.marginRight = '0.45rem';
+        openLink.style.textDecoration = 'none';
         const prepBtn = el(
           'button',
           'add-btn',
@@ -368,6 +378,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         );
         prepBtn.type = 'button';
         prepBtn.addEventListener('click', () => onPrepareProposal(item.tender));
+        act.appendChild(openLink);
         act.appendChild(prepBtn);
         row.appendChild(act);
         list.appendChild(row);
@@ -757,6 +768,13 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
 
       const tdAct = el('td');
       const actWrap = el('div', 'radar-cell-actions');
+      const goPortal = el('a', 'ctrl-btn', '↗');
+      goPortal.href = tender.url || PROCUREMENT_PORTAL_URL;
+      goPortal.target = '_blank';
+      goPortal.rel = 'noopener noreferrer';
+      goPortal.title = isKa ? 'გახსნა tenders.procurement.gov.ge-ზე' : 'Open on procurement.gov.ge';
+      goPortal.style.textDecoration = 'none';
+
       const propBtn = el('button', 'add-btn', isKa ? '📝 წინადადება' : '📝 Proposal');
       propBtn.type = 'button';
       propBtn.setAttribute('data-prepare-proposal', tender.id);
@@ -772,6 +790,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
           onRadarUpdated();
         }
       });
+      actWrap.appendChild(goPortal);
       actWrap.appendChild(propBtn);
       actWrap.appendChild(rmBtn);
       tdAct.appendChild(actWrap);

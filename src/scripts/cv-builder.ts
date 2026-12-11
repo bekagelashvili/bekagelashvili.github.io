@@ -20,6 +20,18 @@ import {
   applyCoverLetterTemplate,
   type MatchAnalysisResult,
 } from './vacancy-matcher';
+import {
+  APPS_SCRIPT_WEBHOOK_CODE,
+  workspacesMaster,
+  type CanvasDocumentData,
+} from '../data/workspaces';
+import {
+  STORAGE_WEBHOOK_KEY,
+  buildJobImporterBookmarklet,
+  consumeIncomingJobImport,
+  exportElementAsWordDoc,
+  pushToGoogleDocsWebhook,
+} from './integrations';
 
 interface ProfileMeta {
   phone: string;
@@ -58,6 +70,14 @@ interface BuilderState {
   fontFamily: FontKey;
   customAccent?: string;
   brightness: number;
+  workspaces: Record<
+    Lang,
+    {
+      youth: CanvasDocumentData;
+      grants: CanvasDocumentData;
+      tenders: CanvasDocumentData;
+    }
+  >;
 }
 
 interface SavedVersion {
@@ -217,6 +237,7 @@ function sanitizeRichHtml(rawHtml: string): string {
 export function initCVBuilder(): void {
   const master = loadMaster();
   const rootEl = document.getElementById('cv-root');
+  const studioNavEl = document.getElementById('studio-nav');
   const editorBarEl = document.getElementById('editor-bar');
   const editToggleBtn = document.getElementById('edit-toggle');
   const docModeBtn = document.getElementById('doc-mode-toggle');
@@ -270,6 +291,19 @@ export function initCVBuilder(): void {
 
   let studioUnlocked = checkInitialUnlock();
 
+  const createDefaultWorkspaces = () => ({
+    ka: {
+      youth: deepClone(workspacesMaster.ka.youthDoc),
+      grants: deepClone(workspacesMaster.ka.grantsTemplate),
+      tenders: deepClone(workspacesMaster.ka.tendersTemplate),
+    },
+    en: {
+      youth: deepClone(workspacesMaster.en.youthDoc),
+      grants: deepClone(workspacesMaster.en.grantsTemplate),
+      tenders: deepClone(workspacesMaster.en.tendersTemplate),
+    },
+  });
+
   const createDefaultState = (): BuilderState => ({
     profileMeta: deepClone(master.profileMeta),
     cvData: deepClone(master.cvData),
@@ -282,6 +316,7 @@ export function initCVBuilder(): void {
     colorTheme: 'forest',
     fontFamily: 'default',
     brightness: 100,
+    workspaces: createDefaultWorkspaces(),
   });
 
   const refreshStateSchemas = (rawState: BuilderState): BuilderState => {
@@ -311,6 +346,17 @@ export function initCVBuilder(): void {
     rawState.colorTheme = rawState.colorTheme || 'forest';
     rawState.fontFamily = rawState.fontFamily || 'default';
     rawState.brightness = typeof rawState.brightness === 'number' ? rawState.brightness : 100;
+    const defWs = createDefaultWorkspaces();
+    if (!rawState.workspaces) {
+      rawState.workspaces = defWs;
+    } else {
+      for (const l of ['ka', 'en'] as Lang[]) {
+        rawState.workspaces[l] = rawState.workspaces[l] || defWs[l];
+        rawState.workspaces[l].youth = rawState.workspaces[l].youth || defWs[l].youth;
+        rawState.workspaces[l].grants = rawState.workspaces[l].grants || defWs[l].grants;
+        rawState.workspaces[l].tenders = rawState.workspaces[l].tenders || defWs[l].tenders;
+      }
+    }
     return rawState;
   };
 
@@ -417,10 +463,8 @@ export function initCVBuilder(): void {
     }
 
     if (docModeBtn) {
-      docModeBtn.hidden = !studioUnlocked;
-      docModeBtn.textContent =
-        state.docMode === 'cv' ? cv.ui.docModeCL : cv.ui.docModeCV;
-      docModeBtn.classList.toggle('btn-editing', state.docMode === 'cover-letter');
+      // Topbar single button replaced by the 6-tab #studio-nav bar
+      docModeBtn.hidden = true;
     }
   };
 
@@ -882,7 +926,7 @@ export function initCVBuilder(): void {
       }
 
       formatRow.appendChild(layoutGroup);
-    } else {
+    } else if (state.docMode === 'cover-letter') {
       // Cover Letter template bar
       const clGroup = el('div', 'editor-group');
       clGroup.appendChild(el('span', 'editor-label', ui.clTemplatesLabel));
@@ -1161,6 +1205,19 @@ export function initCVBuilder(): void {
     fmtGroup.appendChild(underB);
     fmtGroup.appendChild(linkB);
     fmtGroup.appendChild(unlinkB);
+
+    const docDownloadBtn = el(
+      'button',
+      'editor-btn',
+      workspacesMaster[lang].canvasControls.exportDocBtn
+    );
+    docDownloadBtn.type = 'button';
+    docDownloadBtn.setAttribute('data-export-doc', '1');
+    docDownloadBtn.addEventListener('click', () => {
+      exportElementAsWordDoc(rootEl, `Beka_Gelashvili_${state.docMode}`);
+    });
+    fmtGroup.appendChild(docDownloadBtn);
+
     styleRow.appendChild(fmtGroup);
 
     inner.appendChild(styleRow);
@@ -2797,11 +2854,523 @@ export function initCVBuilder(): void {
     rootEl.replaceChildren(grid);
   };
 
+  const renderStudioNav = (): void => {
+    if (!studioNavEl) return;
+    if (!studioUnlocked) {
+      studioNavEl.hidden = true;
+      studioNavEl.replaceChildren();
+      return;
+    }
+    studioNavEl.hidden = false;
+    const lang = getLang();
+    const labels = workspacesMaster[lang].navLabels;
+    const navInner = el('div', 'studio-nav-inner');
+    const modes: DocMode[] = [
+      'cv',
+      'cover-letter',
+      'youth',
+      'grants',
+      'tenders',
+      'integrations',
+    ];
+    for (const m of modes) {
+      const tab = el(
+        'button',
+        `studio-tab ${state.docMode === m ? 'active' : ''}`,
+        labels[m]
+      );
+      tab.type = 'button';
+      tab.setAttribute('data-nav-tab', m);
+      tab.addEventListener('click', () => {
+        state.docMode = m;
+        persistState();
+        renderAll();
+      });
+      navInner.appendChild(tab);
+    }
+    studioNavEl.replaceChildren(navInner);
+  };
+
+  const renderCanvasWorkspace = (kind: 'youth' | 'grants' | 'tenders'): void => {
+    const lang = getLang();
+    const ctrl = workspacesMaster[lang].canvasControls;
+    const docData = state.workspaces[lang][kind];
+    const ui = state.cvData[lang].ui;
+
+    const sheet = el('article', 'card canvas-sheet');
+    sheet.setAttribute('data-canvas-kind', kind);
+
+    // Action bar (visible whenever Studio is unlocked so user can switch Blank/Template, Add Block, Export .doc/Drive easily)
+    const bar = el('div', 'canvas-toolbar no-print');
+
+    if (kind === 'grants' || kind === 'tenders') {
+      const blankBtn = el('button', 'editor-btn', ctrl.loadBlank);
+      blankBtn.type = 'button';
+      blankBtn.setAttribute('data-canvas-blank', kind);
+      blankBtn.addEventListener('click', () => {
+        if (!window.confirm(ctrl.blankConfirm)) return;
+        state.workspaces[lang][kind] = deepClone(
+          kind === 'grants'
+            ? workspacesMaster[lang].grantsBlank
+            : workspacesMaster[lang].tendersBlank
+        );
+        editMode = true;
+        persistState();
+        renderAll();
+      });
+      bar.appendChild(blankBtn);
+
+      const tplBtn = el('button', 'editor-btn', ctrl.loadTemplate);
+      tplBtn.type = 'button';
+      tplBtn.setAttribute('data-canvas-template', kind);
+      tplBtn.addEventListener('click', () => {
+        if (!window.confirm(ctrl.templateConfirm)) return;
+        state.workspaces[lang][kind] = deepClone(
+          kind === 'grants'
+            ? workspacesMaster[lang].grantsTemplate
+            : workspacesMaster[lang].tendersTemplate
+        );
+        persistState();
+        renderAll();
+      });
+      bar.appendChild(tplBtn);
+    }
+
+    const addSecBtn = el('button', 'add-btn', ctrl.addSection);
+    addSecBtn.type = 'button';
+    addSecBtn.setAttribute('data-canvas-add-sec', '1');
+    addSecBtn.addEventListener('click', () => {
+      editMode = true;
+      docData.sections.push({
+        id: uid('csec'),
+        heading: lang === 'ka' ? 'ახალი სექცია' : 'New Section',
+        body: lang === 'ka' ? 'შეიყვანეთ ტექსტი…' : 'Enter content…',
+      });
+      persistState();
+      renderAll();
+    });
+    bar.appendChild(addSecBtn);
+
+    const tblToggleBtn = el(
+      'button',
+      'editor-btn',
+      docData.showTable ? ctrl.toggleTableShow : ctrl.toggleTableHide
+    );
+    tblToggleBtn.type = 'button';
+    tblToggleBtn.addEventListener('click', () => {
+      docData.showTable = !docData.showTable;
+      persistState();
+      renderAll();
+    });
+    bar.appendChild(tblToggleBtn);
+
+    const docBtn = el('button', 'editor-btn', ctrl.exportDocBtn);
+    docBtn.type = 'button';
+    docBtn.addEventListener('click', () => {
+      exportElementAsWordDoc(rootEl, `Beka_Gelashvili_${kind}`);
+    });
+    bar.appendChild(docBtn);
+
+    const savedWebhook = (() => {
+      try {
+        return localStorage.getItem(STORAGE_WEBHOOK_KEY) || '';
+      } catch {
+        return '';
+      }
+    })();
+    if (savedWebhook) {
+      const pushBtn = el('button', 'editor-btn editor-btn-accent', ctrl.sendGDocsBtn);
+      pushBtn.type = 'button';
+      pushBtn.addEventListener('click', async () => {
+        const ok = await pushToGoogleDocsWebhook(savedWebhook, docData.title, rootEl);
+        if (ok) pushBtn.textContent = workspacesMaster[lang].integrationsUI.webhookSentMsg;
+      });
+      bar.appendChild(pushBtn);
+    }
+
+    sheet.appendChild(bar);
+
+    // Header
+    const header = el('header', 'canvas-header');
+    const badgeEl = el('p', 'hero-eyebrow');
+    makeEditable(
+      badgeEl,
+      () => docData.badge,
+      (v) => {
+        docData.badge = v;
+      }
+    );
+    header.appendChild(badgeEl);
+
+    const titleH1 = el('h1', 'hero-name');
+    makeEditable(
+      titleH1,
+      () => docData.title,
+      (v) => {
+        docData.title = v;
+      }
+    );
+    header.appendChild(titleH1);
+
+    const subP = el('p', 'hero-headline');
+    makeRichEditable(
+      subP,
+      () => docData.subtitle,
+      (v) => {
+        docData.subtitle = v;
+      }
+    );
+    header.appendChild(subP);
+
+    const metaRow = el('div', 'canvas-meta-row');
+    const mLeft = el('span');
+    makeEditable(
+      mLeft,
+      () => docData.metaLeft,
+      (v) => {
+        docData.metaLeft = v;
+      }
+    );
+    const mRight = el('span');
+    makeEditable(
+      mRight,
+      () => docData.metaRight,
+      (v) => {
+        docData.metaRight = v;
+      }
+    );
+    metaRow.appendChild(mLeft);
+    metaRow.appendChild(mRight);
+    header.appendChild(metaRow);
+    sheet.appendChild(header);
+
+    // Sections
+    const secWrap = el('div', 'canvas-sections');
+    docData.sections.forEach((sec, idx) => {
+      const block = el('section', 'canvas-block');
+      const headRow = el('div', 'entry-header');
+      const h2 = el('h2', 'canvas-heading');
+      makeEditable(
+        h2,
+        () => sec.heading,
+        (v) => {
+          sec.heading = v;
+        }
+      );
+      headRow.appendChild(h2);
+
+      if (editMode) {
+        const ctrls = el('div', 'edit-controls no-print');
+        const upB = el('button', 'ctrl-btn', '↑');
+        upB.type = 'button';
+        upB.disabled = idx === 0;
+        upB.addEventListener('click', () => {
+          if (moveItem(docData.sections, idx, -1)) {
+            persistState();
+            renderAll();
+          }
+        });
+        const dnB = el('button', 'ctrl-btn', '↓');
+        dnB.type = 'button';
+        dnB.disabled = idx === docData.sections.length - 1;
+        dnB.addEventListener('click', () => {
+          if (moveItem(docData.sections, idx, 1)) {
+            persistState();
+            renderAll();
+          }
+        });
+        const delB = el('button', 'ctrl-btn ctrl-btn-danger', '×');
+        delB.type = 'button';
+        delB.title = ui.deleteItem;
+        delB.addEventListener('click', () => {
+          docData.sections.splice(idx, 1);
+          persistState();
+          renderAll();
+        });
+        ctrls.appendChild(upB);
+        ctrls.appendChild(dnB);
+        ctrls.appendChild(delB);
+        headRow.appendChild(ctrls);
+      }
+      block.appendChild(headRow);
+
+      const bodyP = el('div', 'canvas-body');
+      makeRichEditable(
+        bodyP,
+        () => sec.body,
+        (v) => {
+          sec.body = v;
+        }
+      );
+      block.appendChild(bodyP);
+      secWrap.appendChild(block);
+    });
+    sheet.appendChild(secWrap);
+
+    // Optional Table (Budget / Pricing / Roles)
+    if (docData.showTable) {
+      const tblWrap = el('section', 'canvas-table-wrap');
+      const tHeadRow = el('div', 'entry-header');
+      const tTitle = el('h2', 'canvas-heading');
+      makeEditable(
+        tTitle,
+        () => docData.tableTitle,
+        (v) => {
+          docData.tableTitle = v;
+        }
+      );
+      tHeadRow.appendChild(tTitle);
+
+      if (editMode) {
+        const addRowBtn = el('button', 'add-btn no-print', ctrl.addRow);
+        addRowBtn.type = 'button';
+        addRowBtn.addEventListener('click', () => {
+          docData.tableRows.push({
+            id: uid('trow'),
+            item: lang === 'ka' ? 'ახალი პუნქტი' : 'New Item',
+            details: '—',
+            amount: '0.00',
+          });
+          persistState();
+          renderAll();
+        });
+        tHeadRow.appendChild(addRowBtn);
+      }
+      tblWrap.appendChild(tHeadRow);
+
+      const table = el('table', 'canvas-table');
+      const thead = el('thead');
+      const trH = el('tr');
+      docData.tableHeaders.forEach((hText, hIdx) => {
+        const th = el('th');
+        makeEditable(
+          th,
+          () => hText,
+          (v) => {
+            docData.tableHeaders[hIdx] = v;
+          }
+        );
+        trH.appendChild(th);
+      });
+      if (editMode) {
+        trH.appendChild(el('th', 'no-print', ''));
+      }
+      thead.appendChild(trH);
+      table.appendChild(thead);
+
+      const tbody = el('tbody');
+      docData.tableRows.forEach((rItem, rIdx) => {
+        const tr = el('tr');
+        const td1 = el('td');
+        makeEditable(
+          td1,
+          () => rItem.item,
+          (v) => {
+            rItem.item = v;
+          }
+        );
+        const td2 = el('td');
+        makeEditable(
+          td2,
+          () => rItem.details,
+          (v) => {
+            rItem.details = v;
+          }
+        );
+        const td3 = el('td');
+        makeEditable(
+          td3,
+          () => rItem.amount,
+          (v) => {
+            rItem.amount = v;
+          }
+        );
+        tr.appendChild(td1);
+        tr.appendChild(td2);
+        tr.appendChild(td3);
+
+        if (editMode) {
+          const tdAct = el('td', 'no-print');
+          const rmB = el('button', 'ctrl-btn ctrl-btn-danger', '×');
+          rmB.type = 'button';
+          rmB.addEventListener('click', () => {
+            docData.tableRows.splice(rIdx, 1);
+            persistState();
+            renderAll();
+          });
+          tdAct.appendChild(rmB);
+          tr.appendChild(tdAct);
+        }
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tblWrap.appendChild(table);
+      sheet.appendChild(tblWrap);
+    }
+
+    const foot = el('footer', 'cl-footer');
+    const signP = el('p', 'cl-signature');
+    makeEditable(
+      signP,
+      () => docData.footerSign,
+      (v) => {
+        docData.footerSign = v;
+      }
+    );
+    foot.appendChild(signP);
+    sheet.appendChild(foot);
+
+    rootEl.replaceChildren(sheet);
+  };
+
+  const renderIntegrationsHub = (): void => {
+    const lang = getLang();
+    const hubUi = workspacesMaster[lang].integrationsUI;
+    const ctrl = workspacesMaster[lang].canvasControls;
+    const shell = el('div', 'hub-shell');
+
+    // Intro Card
+    const intro = el('section', 'card');
+    intro.appendChild(el('h1', 'hero-name', hubUi.title));
+    intro.appendChild(el('p', 'hero-headline', hubUi.subtitle));
+    shell.appendChild(intro);
+
+    // 1. Bookmarklet Card
+    const bmCard = el('section', 'card');
+    bmCard.appendChild(el('h2', 'canvas-heading', hubUi.bookmarkletTitle));
+    bmCard.appendChild(el('p', 'summary-text', hubUi.bookmarkletDesc));
+    const bmBox = el('div', 'bookmarklet-box');
+    const bmLink = el('a', 'bookmarklet-pill', hubUi.bookmarkletBtnLabel);
+    bmLink.href = buildJobImporterBookmarklet(window.location.origin);
+    bmLink.addEventListener('click', (e) => {
+      e.preventDefault();
+    });
+    bmBox.appendChild(bmLink);
+    bmBox.appendChild(el('span', 'entry-period', hubUi.bookmarkletHowTo));
+    bmCard.appendChild(bmBox);
+    shell.appendChild(bmCard);
+
+    // 2. Google Docs & Webhook API Card
+    const gdCard = el('section', 'card');
+    gdCard.appendChild(el('h2', 'canvas-heading', hubUi.gdocsTitle));
+    gdCard.appendChild(el('p', 'summary-text', hubUi.gdocsDesc));
+
+    const gdRow = el('div', 'matcher-inputs-row');
+    gdRow.style.marginTop = '0.85rem';
+    const whInput = document.createElement('input');
+    whInput.type = 'url';
+    whInput.name = 'gdocs-webhook-url';
+    whInput.className = 'studio-input';
+    whInput.placeholder = hubUi.webhookPlaceholder;
+    try {
+      whInput.value = localStorage.getItem(STORAGE_WEBHOOK_KEY) || '';
+    } catch {}
+
+    const saveWhBtn = el('button', 'btn', hubUi.webhookSaveBtn);
+    saveWhBtn.type = 'button';
+    saveWhBtn.addEventListener('click', () => {
+      try {
+        localStorage.setItem(STORAGE_WEBHOOK_KEY, whInput.value.trim());
+        saveWhBtn.textContent = hubUi.webhookSavedMsg;
+      } catch {}
+    });
+
+    const dlDocBtn = el('button', 'btn btn-primary', ctrl.exportDocBtn);
+    dlDocBtn.type = 'button';
+    dlDocBtn.addEventListener('click', () => {
+      state.docMode = 'cv';
+      renderAll();
+      exportElementAsWordDoc(rootEl, 'Beka_Gelashvili_CV');
+    });
+
+    const showCodeBtn = el('button', 'btn', hubUi.showScriptBtn);
+    showCodeBtn.type = 'button';
+
+    gdRow.appendChild(whInput);
+    gdRow.appendChild(saveWhBtn);
+    gdRow.appendChild(dlDocBtn);
+    gdRow.appendChild(showCodeBtn);
+    gdCard.appendChild(gdRow);
+
+    const scriptBox = el('div');
+    scriptBox.hidden = true;
+    const copyCodeBtn = el('button', 'add-btn', hubUi.copyScriptBtn);
+    copyCodeBtn.type = 'button';
+    copyCodeBtn.style.marginTop = '0.65rem';
+    copyCodeBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(APPS_SCRIPT_WEBHOOK_CODE);
+        copyCodeBtn.textContent = '✓ Copied';
+      } catch {}
+    });
+    const pre = el('pre', 'script-pre', APPS_SCRIPT_WEBHOOK_CODE);
+    scriptBox.appendChild(copyCodeBtn);
+    scriptBox.appendChild(pre);
+    gdCard.appendChild(scriptBox);
+
+    showCodeBtn.addEventListener('click', () => {
+      scriptBox.hidden = !scriptBox.hidden;
+    });
+
+    shell.appendChild(gdCard);
+
+    // 3. API Feasibility Matrix
+    const apiCard = el('section', 'card');
+    apiCard.appendChild(el('h2', 'canvas-heading', hubUi.apiRealityTitle));
+    const apiGrid = el('div', 'api-grid');
+    for (const item of hubUi.apiRealityItems) {
+      const box = el('div', 'cert-item');
+      const top = el('div', 'cert-top');
+      top.appendChild(el('h3', 'cert-title', item.platform));
+      top.appendChild(el('span', 'cert-date', item.status));
+      box.appendChild(top);
+      box.appendChild(el('p', 'cert-issuer', item.detail));
+      apiGrid.appendChild(box);
+    }
+    apiCard.appendChild(apiGrid);
+    shell.appendChild(apiCard);
+
+    // 4. Opportunity Navigation Network
+    const portalCard = el('section', 'card');
+    portalCard.appendChild(el('h2', 'canvas-heading', hubUi.portalTitle));
+    const portalGrid = el('div', 'portal-grid');
+    for (const grp of hubUi.portalGroups) {
+      const col = el('div', 'portal-col');
+      col.appendChild(el('h3', 'portal-col-title', grp.category));
+      for (const lnk of grp.links) {
+        const a = el('a', 'portal-link-card');
+        a.href = lnk.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.appendChild(el('span', 'portal-link-name', `${lnk.name} ↗`));
+        a.appendChild(el('span', 'portal-link-note', lnk.note));
+        col.appendChild(a);
+      }
+      portalGrid.appendChild(col);
+    }
+    portalCard.appendChild(portalGrid);
+    shell.appendChild(portalCard);
+
+    rootEl.replaceChildren(shell);
+  };
+
   const renderAll = (): void => {
+    if (!studioUnlocked && state.docMode !== 'cv') {
+      state.docMode = 'cv';
+    }
     syncDocumentAttributes();
+    renderStudioNav();
     renderEditorBar();
     if (state.docMode === 'cover-letter') {
       renderCoverLetter();
+    } else if (
+      state.docMode === 'youth' ||
+      state.docMode === 'grants' ||
+      state.docMode === 'tenders'
+    ) {
+      renderCanvasWorkspace(state.docMode);
+    } else if (state.docMode === 'integrations') {
+      renderIntegrationsHub();
     } else {
       renderCV();
     }
@@ -2878,6 +3447,15 @@ export function initCVBuilder(): void {
     if (state.docMode === 'cover-letter') {
       const compSlug = cv.coverLetter.company.replace(/[^a-zA-Z0-9\u10A0-\u10FF_-]+/g, '_');
       document.title = `Beka_Gelashvili_Cover_Letter_${compSlug}`;
+    } else if (
+      state.docMode === 'youth' ||
+      state.docMode === 'grants' ||
+      state.docMode === 'tenders'
+    ) {
+      const docSlug = state.workspaces[lang][state.docMode].title
+        .slice(0, 36)
+        .replace(/[^a-zA-Z0-9\u10A0-\u10FF_-]+/g, '_');
+      document.title = `Beka_Gelashvili_${state.docMode}_${docSlug}`;
     } else {
       const savedVer = savedVersions.find((v) => v.id === state.activeVersionId);
       const suffix = savedVer
@@ -2890,6 +3468,30 @@ export function initCVBuilder(): void {
     window.print();
     document.title = prevTitle;
   });
+
+  // Handle incoming 1-click Bookmarklet import (#jobimport=...)
+  const importedJob = consumeIncomingJobImport();
+  if (importedJob) {
+    studioUnlocked = true;
+    editMode = true;
+    state.docMode = 'cv';
+    activeDrawer = 'matcher';
+    matcherCompany = importedJob.company;
+    matcherRole = importedJob.title;
+    matcherText = importedJob.text;
+    lastMatchResult = analyzeAndTailorVacancy({
+      jobText: matcherText,
+      company: matcherCompany,
+      roleTitle: matcherRole,
+      masterData: master.cvData,
+      targetStateData: state.cvData,
+      presets: master.vacancyPresets,
+      clTemplates: master.coverLetterTemplates,
+      activeLang: getLang(),
+    });
+    state.activePreset = lastMatchResult.presetUsed;
+    persistState();
+  }
 
   renderAll();
 }

@@ -1,0 +1,335 @@
+---
+import { cvData, profileMeta, type Lang } from '../data/cv';
+import '../styles/global.css';
+
+const langs: Lang[] = ['ka', 'en'];
+const canonicalUrl = profileMeta.siteUrl;
+---
+
+<!doctype html>
+<html lang="ka" data-lang="ka" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{cvData.ka.pageTitle}</title>
+    <meta name="description" content={cvData.ka.metaDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <meta property="og:type" content="profile" />
+    <meta property="og:title" content={cvData.en.pageTitle} />
+    <meta property="og:description" content={cvData.en.metaDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Georgian:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script is:inline>
+      (() => {
+        try {
+          const savedLang = localStorage.getItem('cv-lang');
+          if (savedLang === 'en' || savedLang === 'ka') {
+            document.documentElement.dataset.lang = savedLang;
+            document.documentElement.lang = savedLang;
+          }
+          const savedTheme = localStorage.getItem('cv-theme');
+          if (savedTheme === 'dark' || savedTheme === 'light') {
+            document.documentElement.dataset.theme = savedTheme;
+          } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.dataset.theme = 'dark';
+          }
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="topbar no-print">
+      <div class="topbar-inner">
+        <a class="brand" href="#top">
+          <span class="brand-mark">BG</span>
+          <span>bekagelashvili.github.io</span>
+        </a>
+
+        <div class="toolbar-actions">
+          <button
+            id="lang-toggle"
+            type="button"
+            class="btn"
+            aria-label="Switch language between Georgian and English"
+          >
+            <span data-lang-block="ka">ENG</span>
+            <span data-lang-block="en">ქარ</span>
+          </button>
+
+          <button
+            id="theme-toggle"
+            type="button"
+            class="btn"
+            aria-label="Toggle color theme"
+          >
+            <span id="theme-icon">◐</span>
+            <span data-lang-block="ka">თემა</span>
+            <span data-lang-block="en">Theme</span>
+          </button>
+
+          <button id="print-btn" type="button" class="btn btn-primary">
+            <span data-lang-block="ka">{cvData.ka.printButtonLabel}</span>
+            <span data-lang-block="en">{cvData.en.printButtonLabel}</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="page-shell">
+      {
+        langs.map((lang) => {
+          const cv = cvData[lang];
+          return (
+            <div class="cv-grid" data-lang-block={lang}>
+              <aside class="sidebar">
+                <section class="card identity-card">
+                  <div class="avatar-row">
+                    <img
+                      class="avatar"
+                      src={profileMeta.avatarUrl}
+                      alt={cv.name}
+                      width="68"
+                      height="68"
+                      loading="eager"
+                    />
+                    <div>
+                      <div style="font-weight: 600; font-size: 1.02rem;">{cv.name}</div>
+                      <div style="font-size: 0.82rem; color: var(--muted);">{cv.location}</div>
+                    </div>
+                  </div>
+                  <div class="status-pill">
+                    <span class="status-dot" aria-hidden="true" />
+                    <span>{cv.availability}</span>
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="sidebar-heading">{cv.contactTitle}</h2>
+                  <ul class="contact-list">
+                    <li class="contact-item">
+                      <span class="contact-label">{cv.emailLabel}</span>
+                      <div class="contact-value-row">
+                        <a class="contact-link" href={`mailto:${profileMeta.email}`}>
+                          {profileMeta.email}
+                        </a>
+                        <button
+                          type="button"
+                          class="copy-btn no-print"
+                          data-copy-email={profileMeta.email}
+                          data-default-label={cv.copyEmailLabel}
+                          data-copied-label={cv.copiedEmailLabel}
+                        >
+                          {cv.copyEmailLabel}
+                        </button>
+                      </div>
+                    </li>
+                    <li class="contact-item">
+                      <span class="contact-label">{cv.githubLabel}</span>
+                      <a
+                        class="contact-link"
+                        href={profileMeta.githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {profileMeta.githubHandle} ↗
+                      </a>
+                    </li>
+                    <li class="contact-item">
+                      <span class="contact-label">{cv.websiteLabel}</span>
+                      <a
+                        class="contact-link"
+                        href={profileMeta.siteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        bekagelashvili.github.io ↗
+                      </a>
+                    </li>
+                  </ul>
+                </section>
+
+                <section class="card">
+                  <h2 class="sidebar-heading">{cv.skillsTitle}</h2>
+                  {cv.skills.map((group) => (
+                    <div class="skill-group">
+                      <h3 class="skill-category">{group.category}</h3>
+                      <div class="tag-list">
+                        {group.items.map((item) => (
+                          <span class="tag">{item}</span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </section>
+
+                <section class="card">
+                  <h2 class="sidebar-heading">{cv.languagesTitle}</h2>
+                  <ul class="lang-list">
+                    {cv.languages.map((language) => (
+                      <li class="lang-row">
+                        <span>{language.name}</span>
+                        <span class="lang-level">{language.level}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </aside>
+
+              <div class="main-col">
+                <section class="card hero-card">
+                  <p class="hero-eyebrow">CURRICULUM VITAE · {cv.location.toUpperCase()}</p>
+                  <h1 class="hero-name">{cv.name}</h1>
+                  <p class="hero-headline">{cv.headline}</p>
+
+                  <div class="summary-block">
+                    <h2 class="section-label">{cv.summaryTitle}</h2>
+                    <p class="summary-text">{cv.summary}</p>
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="section-label">{cv.experienceTitle}</h2>
+                  <div class="timeline">
+                    {cv.experience.map((job) => (
+                      <article class="timeline-item">
+                        <div class="entry-header">
+                          <h3 class="entry-role">{job.role}</h3>
+                          <span class="entry-period">{job.period}</span>
+                        </div>
+                        <p class="entry-org">
+                          {job.organization}{' '}
+                          <span class="entry-location">· {job.location}</span>
+                        </p>
+                        <ul class="entry-bullets">
+                          {job.highlights.map((bullet) => (
+                            <li>{bullet}</li>
+                          ))}
+                        </ul>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="section-label">{cv.projectsTitle}</h2>
+                  <div class="projects-grid">
+                    {cv.projects.map((project) => (
+                      <a
+                        class="project-card"
+                        href={project.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <div>
+                          <div class="project-top">
+                            <h3 class="project-name">{project.name}</h3>
+                            <span class="project-tag">{project.tag}</span>
+                          </div>
+                          <p class="project-desc" style="margin-top: 0.45rem;">
+                            {project.description}
+                          </p>
+                        </div>
+                        <span style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent);">
+                          github.com ↗
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="section-label">{cv.educationTitle}</h2>
+                  {cv.education.map((edu) => (
+                    <article class="edu-item">
+                      <div class="entry-header">
+                        <h3 class="entry-role">{edu.degree}</h3>
+                        <span class="entry-period">{edu.period}</span>
+                      </div>
+                      <p class="entry-org" style="margin-bottom: 0;">
+                        {edu.institution}
+                      </p>
+                      {edu.note && <p class="edu-note">{edu.note}</p>}
+                    </article>
+                  ))}
+                </section>
+              </div>
+            </div>
+          );
+        })
+      }
+    </main>
+
+    <footer class="site-footer no-print">
+      <span data-lang-block="ka">{cvData.ka.footerNote}</span>
+      <span data-lang-block="en">{cvData.en.footerNote}</span>
+      <span>github.com/bekagelashvili/bekagelashvili.github.io</span>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const langBtn = document.getElementById('lang-toggle');
+        const themeBtn = document.getElementById('theme-toggle');
+        const printBtn = document.getElementById('print-btn');
+
+        const titles = {
+          ka: 'ბექა გელაშვილი — პერსონალური CV / რეზიუმე',
+          en: 'Beka Gelashvili — Personal CV & Resume',
+        };
+
+        const syncTitle = (lang) => {
+          document.title = titles[lang] || titles.ka;
+        };
+        syncTitle(root.dataset.lang || 'ka');
+
+        langBtn?.addEventListener('click', () => {
+          const next = root.dataset.lang === 'ka' ? 'en' : 'ka';
+          root.dataset.lang = next;
+          root.lang = next;
+          syncTitle(next);
+          try {
+            localStorage.setItem('cv-lang', next);
+          } catch {}
+        });
+
+        themeBtn?.addEventListener('click', () => {
+          const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+          root.dataset.theme = next;
+          try {
+            localStorage.setItem('cv-theme', next);
+          } catch {}
+        });
+
+        printBtn?.addEventListener('click', () => {
+          window.print();
+        });
+
+        document.querySelectorAll('[data-copy-email]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const email = btn.getAttribute('data-copy-email') || '';
+            const defaultLabel = btn.getAttribute('data-default-label') || 'Copy';
+            const copiedLabel = btn.getAttribute('data-copied-label') || 'Copied';
+            try {
+              await navigator.clipboard.writeText(email);
+              btn.textContent = copiedLabel;
+              btn.classList.add('copied');
+              setTimeout(() => {
+                btn.textContent = defaultLabel;
+                btn.classList.remove('copied');
+              }, 1800);
+            } catch {}
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

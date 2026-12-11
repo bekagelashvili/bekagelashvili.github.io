@@ -3,6 +3,9 @@ export interface ImportedJobPayload {
   company: string;
   url: string;
   text: string;
+  kind?: 'job' | 'tender';
+  cpv?: string;
+  budget?: string;
 }
 
 export const STORAGE_WEBHOOK_KEY = 'beka-gdocs-webhook-url';
@@ -14,7 +17,19 @@ export function buildJobImporterBookmarklet(originUrl: string): string {
     var host = location.hostname;
     var title = document.title.replace(/^(ჯობს\\.გე|Jobs\\.GE)\\s*-\\s*/i,'').trim();
     var company = '';
-    if (host.indexOf('linkedin.com') >= 0) {
+    var kind = 'job';
+    var cpv = '';
+    var budget = '';
+    if (host.indexOf('procurement.gov.ge') >= 0) {
+      kind = 'tender';
+      var tH = document.querySelector('#tender_title, .tender-title, h1, h2');
+      if (tH) title = tH.innerText.trim();
+      var fullTxt = document.body ? document.body.innerText : '';
+      var cpvM = fullTxt.match(/\\b(\\d{8})\\b/);
+      if (cpvM) cpv = cpvM[1];
+      var budM = fullTxt.match(/([0-9][0-9\\s.,]{2,})\\s*(GEL|ლარი|₾)/i);
+      if (budM) budget = budM[1].replace(/[\\s,]/g, '');
+    } else if (host.indexOf('linkedin.com') >= 0) {
       var h = document.querySelector('.job-details-jobs-unified-top-card__job-title, h1');
       if (h) title = h.innerText.trim();
       var c = document.querySelector('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link');
@@ -25,7 +40,7 @@ export function buildJobImporterBookmarklet(originUrl: string): string {
     }
     var bodyNode = document.querySelector('.jobs-description__content, main, article') || document.body;
     var text = (sel && sel.length > 40 ? sel : (bodyNode ? bodyNode.innerText : '')).slice(0, 3200);
-    var payload = btoa(encodeURIComponent(JSON.stringify({ title: title, company: company, url: location.href, text: text })));
+    var payload = btoa(encodeURIComponent(JSON.stringify({ title: title, company: company, url: location.href, text: text, kind: kind, cpv: cpv, budget: budget })));
     window.open('${base}/?studio=1#jobimport=' + payload, '_blank');
   })();`
     .replace(/\s+/g, ' ')
@@ -52,6 +67,9 @@ export function consumeIncomingJobImport(): ImportedJobPayload | null {
       company: String(parsed.company || '').trim(),
       url: String(parsed.url || '').trim(),
       text: String(parsed.text || '').trim(),
+      kind: parsed.kind === 'tender' ? 'tender' : 'job',
+      cpv: String(parsed.cpv || '').trim(),
+      budget: String(parsed.budget || '').trim(),
     };
   } catch {
     return null;

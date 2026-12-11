@@ -41,6 +41,13 @@ import {
   runGeminiRewrite,
   type AiRewriteResult,
 } from './ai-and-qr';
+import {
+  loadTenderRadarState,
+  renderTenderRadarHub,
+  saveTenderRadarState,
+  type TenderRadarState,
+  type TenderSubTab,
+} from './tender-radar-ui';
 
 interface ProfileMeta {
   phone: string;
@@ -280,6 +287,10 @@ export function initCVBuilder(): void {
   const redoStack: string[] = [];
   let lastSnapshotJson = '';
   let isRestoringHistory = false;
+
+  // Tender Radar state
+  let tenderRadarState: TenderRadarState = loadTenderRadarState();
+  let activeTenderTab: TenderSubTab = 'dashboard';
 
   // Matcher working inputs (preserved while drawer stays open)
   let matcherCompany = '';
@@ -3346,7 +3357,10 @@ export function initCVBuilder(): void {
     studioNavEl.replaceChildren(navInner);
   };
 
-  const renderCanvasWorkspace = (kind: 'youth' | 'grants' | 'tenders'): void => {
+  const renderCanvasWorkspace = (
+    kind: 'youth' | 'grants' | 'tenders',
+    targetContainer: HTMLElement = rootEl
+  ): void => {
     const lang = getLang();
     const ctrl = workspacesMaster[lang].canvasControls;
     const docData = state.workspaces[lang][kind];
@@ -3782,7 +3796,7 @@ export function initCVBuilder(): void {
     foot.appendChild(signP);
     sheet.appendChild(foot);
 
-    rootEl.replaceChildren(sheet);
+    targetContainer.replaceChildren(sheet);
   };
 
   const renderIntegrationsHub = (): void => {
@@ -3992,12 +4006,41 @@ export function initCVBuilder(): void {
     renderEditorBar();
     if (state.docMode === 'cover-letter') {
       renderCoverLetter();
-    } else if (
-      state.docMode === 'youth' ||
-      state.docMode === 'grants' ||
-      state.docMode === 'tenders'
-    ) {
+    } else if (state.docMode === 'youth' || state.docMode === 'grants') {
       renderCanvasWorkspace(state.docMode);
+    } else if (state.docMode === 'tenders') {
+      renderTenderRadarHub({
+        rootEl,
+        lang: getLang(),
+        activeTab: activeTenderTab,
+        radar: tenderRadarState,
+        onChangeTab: (tab) => {
+          activeTenderTab = tab;
+          renderAll();
+        },
+        onRadarUpdated: () => {
+          renderAll();
+        },
+        onPrepareProposal: (tender) => {
+          const l = getLang();
+          const tDoc = state.workspaces[l].tenders;
+          tDoc.title = tender.title;
+          tDoc.metaRight = `${tender.buyer} · ${tender.code}${tender.cpv ? ` (CPV ${tender.cpv})` : ''}`;
+          if (tDoc.tableRows[0]) {
+            tDoc.tableRows[0].item = tender.title;
+            tDoc.tableRows[0].amount = String(tender.budgetGel || 0);
+          }
+          tDoc.showTable = true;
+          tDoc.autoSumTable = true;
+          tDoc.currency = 'GEL';
+          activeTenderTab = 'proposal';
+          persistState();
+          renderAll();
+        },
+        renderProposalInto: (holder) => {
+          renderCanvasWorkspace('tenders', holder);
+        },
+      });
     } else if (state.docMode === 'integrations') {
       renderIntegrationsHub();
     } else {
@@ -4127,23 +4170,46 @@ export function initCVBuilder(): void {
   if (importedJob) {
     studioUnlocked = true;
     editMode = true;
-    state.docMode = 'cv';
-    activeDrawer = 'matcher';
-    matcherCompany = importedJob.company;
-    matcherRole = importedJob.title;
-    matcherText = importedJob.text;
-    lastMatchResult = analyzeAndTailorVacancy({
-      jobText: matcherText,
-      company: matcherCompany,
-      roleTitle: matcherRole,
-      masterData: master.cvData,
-      targetStateData: state.cvData,
-      presets: master.vacancyPresets,
-      clTemplates: master.coverLetterTemplates,
-      activeLang: getLang(),
-    });
-    state.activePreset = lastMatchResult.presetUsed;
-    persistState();
+    if (importedJob.kind === 'tender') {
+      tenderRadarState.tenders.unshift({
+        id: `td-imp-${Date.now().toString(36)}`,
+        code: importedJob.cpv ? `CPV-${importedJob.cpv}` : `TND-${new Date().getFullYear()}`,
+        title: importedJob.title || 'Imported Tender',
+        buyer: importedJob.company || 'tenders.procurement.gov.ge',
+        kind: importedJob.text.includes('კვლევ') ? 'market_research' : 'tender',
+        category: 'tourism_events',
+        cpv: importedJob.cpv || '',
+        publishedAt: new Date().toISOString().slice(0, 10),
+        deadlineAt: '',
+        budgetGel: Number(importedJob.budget) || 0,
+        url: importedJob.url || 'https://tenders.procurement.gov.ge/',
+        notes: importedJob.text.slice(0, 280),
+        status: 'active',
+        isDemo: false,
+      });
+      saveTenderRadarState(tenderRadarState);
+      state.docMode = 'tenders';
+      activeTenderTab = 'list';
+      persistState();
+    } else {
+      state.docMode = 'cv';
+      activeDrawer = 'matcher';
+      matcherCompany = importedJob.company;
+      matcherRole = importedJob.title;
+      matcherText = importedJob.text;
+      lastMatchResult = analyzeAndTailorVacancy({
+        jobText: matcherText,
+        company: matcherCompany,
+        roleTitle: matcherRole,
+        masterData: master.cvData,
+        targetStateData: state.cvData,
+        presets: master.vacancyPresets,
+        clTemplates: master.coverLetterTemplates,
+        activeLang: getLang(),
+      });
+      state.activePreset = lastMatchResult.presetUsed;
+      persistState();
+    }
   }
 
   renderAll();

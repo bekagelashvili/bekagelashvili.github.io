@@ -1989,3 +1989,239 @@ html[data-density='compact'] .cert-item {
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   Tender & Market Research Radar Dashboard
+   ========================================================================== */
+.tender-hub-shell {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.tender-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.tender-portal-link {
+  margin-left: auto;
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+
+.radar-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.radar-kpi-card {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.radar-kpi-card.is-accent {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.radar-kpi-num {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.radar-kpi-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
+
+.radar-actions-row,
+.radar-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.radar-split-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 860px) {
+  .radar-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.radar-mini-list {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.radar-mini-card {
+  padding: 0.8rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.radar-mini-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.4rem;
+}
+
+.radar-budget {
+  margin-left: auto;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.radar-mini-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.radar-mini-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
+.radar-mini-actions {
+  margin-top: 0.55rem;
+}
+
+.rel-badge {
+  display: inline-block;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.rel-high {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.rel-med {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.rel-low {
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--muted);
+}
+
+.kind-pill,
+.demo-pill {
+  display: inline-block;
+  padding: 0.15rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.demo-pill {
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #b45309;
+}
+
+.radar-bars-wrap {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.radar-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+
+.radar-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.radar-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.tender-add-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  padding: 0.9rem;
+  border-radius: 10px;
+  border: 1px dashed var(--accent);
+  background: var(--surface-2);
+}
+
+.radar-row-title {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.radar-row-title:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+
+.radar-row-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+
+.radar-budget-cell {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.radar-cell-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.radar-cpv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}

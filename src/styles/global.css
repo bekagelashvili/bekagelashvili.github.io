@@ -168,6 +168,223 @@ a {
   opacity: 0.92;
 }
 
+.btn-editing {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Interactive CV Builder Toolbar */
+.editor-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.editor-bar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0.85rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.editor-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.editor-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.editor-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.editor-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-right: 0.2rem;
+}
+
+.preset-chip,
+.editor-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 0.32rem 0.68rem;
+  font-size: 0.76rem;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-chip:hover,
+.editor-btn:hover {
+  border-color: var(--accent);
+}
+
+.preset-chip.active,
+.editor-btn-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .preset-chip.active,
+[data-theme='dark'] .editor-btn-accent {
+  color: #0d1612;
+  font-weight: 600;
+}
+
+.editor-btn-danger:hover {
+  border-color: #c64646;
+  color: #c64646;
+}
+
+.version-select {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.76rem;
+  font-family: var(--font-sans);
+  max-width: 190px;
+}
+
+/* Inline Edit Mode Visuals & Item Controls */
+.edit-mode-active [contenteditable='true'] {
+  outline: 1px dashed transparent;
+  border-radius: 4px;
+  transition: outline-color 0.15s ease, background-color 0.15s ease;
+}
+
+.edit-mode-active [contenteditable='true']:hover {
+  outline-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.edit-mode-active [contenteditable='true']:focus {
+  outline: 2px solid var(--accent);
+  background: var(--surface);
+}
+
+.section-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.section-header-bar .section-label {
+  margin: 0;
+}
+
+.section-ctrl-row,
+.edit-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.ctrl-btn,
+.add-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 0.16rem 0.45rem;
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  line-height: 1.3;
+  transition: all 0.12s ease;
+}
+
+.ctrl-btn:hover:not(:disabled),
+.add-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ctrl-btn-warn {
+  border-color: #c88a2e;
+  color: #b07419;
+}
+
+.ctrl-btn-danger:hover:not(:disabled) {
+  border-color: #c64646;
+  color: #c64646;
+}
+
+.add-btn {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.item-is-hidden,
+.section-is-hidden {
+  opacity: 0.46;
+  border-style: dashed !important;
+}
+
+.tag-removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.tag-remove {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.tag-remove:hover {
+  color: #c64646;
+}
+
+.bullet-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.bullet-text {
+  flex: 1;
+}
+
 /* Main 2-Column Editorial Sheet */
 .page-shell {
   max-width: 1120px;
@@ -741,7 +958,14 @@ html[data-lang='ka'] .hero-name {
     font-size: 9.5pt;
   }
 
-  .no-print {
+  .no-print,
+  .editor-bar,
+  .edit-controls,
+  .section-ctrl-row,
+  .add-btn,
+  .tag-remove,
+  .item-is-hidden,
+  .section-is-hidden {
     display: none !important;
   }
 

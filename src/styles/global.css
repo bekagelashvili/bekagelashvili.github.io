@@ -556,8 +556,22 @@ html[data-lang='ka'] .hero-name {
   line-height: 1.5;
 }
 
-/* Education */
-.edu-item {
+/* Education & Leadership */
+.edu-list,
+.leadership-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.edu-item + .edu-item,
+.leadership-item + .leadership-item {
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--border);
+}
+
+.edu-item,
+.leadership-item {
   break-inside: avoid;
 }
 
@@ -566,6 +580,118 @@ html[data-lang='ka'] .hero-name {
   font-size: 0.82rem;
   color: var(--muted);
   font-style: italic;
+}
+
+/* Certificates & Filter Pills */
+.cert-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.cert-header-row .section-label {
+  margin: 0;
+}
+
+.cert-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cert-filter-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cert-filter-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.cert-filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .cert-filter-btn.active {
+  color: #0d1612;
+  font-weight: 600;
+}
+
+.cert-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.cert-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.95rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  break-inside: avoid;
+}
+
+.cert-item[hidden] {
+  display: none !important;
+}
+
+.cert-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.cert-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.cert-date {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.16rem 0.45rem;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cert-issuer {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.cert-detail {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 .site-footer {
@@ -595,6 +721,10 @@ html[data-lang='ka'] .hero-name {
   .hero-card {
     padding: 1.5rem;
   }
+
+  .cert-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Recruiter-Ready Print / Save as PDF Stylesheet */
@@ -608,7 +738,7 @@ html[data-lang='ka'] .hero-name {
   html {
     background: #ffffff !important;
     color: #111111 !important;
-    font-size: 10pt;
+    font-size: 9.5pt;
   }
 
   .no-print {
@@ -622,17 +752,17 @@ html[data-lang='ka'] .hero-name {
   }
 
   .cv-grid {
-    grid-template-columns: 230px minmax(0, 1fr);
-    gap: 14pt;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 12pt;
   }
 
   .sidebar {
     position: static;
-    gap: 10pt;
+    gap: 9pt;
   }
 
   .main-col {
-    gap: 10pt;
+    gap: 9pt;
   }
 
   .card {
@@ -640,11 +770,11 @@ html[data-lang='ka'] .hero-name {
     box-shadow: none !important;
     border: 1px solid #d9d9d9 !important;
     border-radius: 6pt;
-    padding: 10pt 12pt;
+    padding: 9pt 11pt;
   }
 
   .hero-card {
-    padding: 12pt 14pt;
+    padding: 11pt 13pt;
   }
 
   .avatar {
@@ -656,9 +786,20 @@ html[data-lang='ka'] .hero-name {
     display: none;
   }
 
-  .project-card {
+  .project-card,
+  .cert-item {
     background: #ffffff !important;
     border-color: #d9d9d9 !important;
+    padding: 7pt 9pt;
+  }
+
+  .cert-item[hidden] {
+    display: flex !important;
+  }
+
+  .cert-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6pt;
   }
 
   .site-footer {

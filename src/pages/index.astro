@@ -116,6 +116,12 @@ const canonicalUrl = profileMeta.siteUrl;
                   <h2 class="sidebar-heading">{cv.contactTitle}</h2>
                   <ul class="contact-list">
                     <li class="contact-item">
+                      <span class="contact-label">{cv.phoneLabel}</span>
+                      <a class="contact-link" href={profileMeta.phoneHref}>
+                        {profileMeta.phone}
+                      </a>
+                    </li>
+                    <li class="contact-item">
                       <span class="contact-label">{cv.emailLabel}</span>
                       <div class="contact-value-row">
                         <a class="contact-link" href={`mailto:${profileMeta.email}`}>
@@ -131,6 +137,17 @@ const canonicalUrl = profileMeta.siteUrl;
                           {cv.copyEmailLabel}
                         </button>
                       </div>
+                    </li>
+                    <li class="contact-item">
+                      <span class="contact-label">{cv.linkedinLabel}</span>
+                      <a
+                        class="contact-link"
+                        href={profileMeta.linkedinUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {profileMeta.linkedinHandle} ↗
+                      </a>
                     </li>
                     <li class="contact-item">
                       <span class="contact-label">{cv.githubLabel}</span>
@@ -219,6 +236,77 @@ const canonicalUrl = profileMeta.siteUrl;
                   </div>
                 </section>
 
+                <section class="card" data-cert-section>
+                  <div class="cert-header-row">
+                    <h2 class="section-label">{cv.certificatesTitle}</h2>
+                    <div class="cert-filters no-print" role="group" aria-label={cv.certificatesTitle}>
+                      <button type="button" class="cert-filter-btn active" data-cert-filter="all">
+                        {cv.certificateFilters.all}
+                      </button>
+                      <button type="button" class="cert-filter-btn" data-cert-filter="tourism">
+                        {cv.certificateFilters.tourism}
+                      </button>
+                      <button type="button" class="cert-filter-btn" data-cert-filter="digital">
+                        {cv.certificateFilters.digital}
+                      </button>
+                      <button type="button" class="cert-filter-btn" data-cert-filter="business">
+                        {cv.certificateFilters.business}
+                      </button>
+                    </div>
+                  </div>
+                  <div class="cert-grid">
+                    {cv.certificates.map((cert) => (
+                      <article class="cert-item" data-cert-category={cert.category}>
+                        <div>
+                          <div class="cert-top">
+                            <h3 class="cert-title">{cert.title}</h3>
+                            <span class="cert-date">{cert.date}</span>
+                          </div>
+                          <p class="cert-issuer" style="margin-top: 0.3rem;">
+                            {cert.issuer}
+                          </p>
+                        </div>
+                        {cert.detail && <p class="cert-detail">{cert.detail}</p>}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="section-label">{cv.educationTitle}</h2>
+                  <div class="edu-list">
+                    {cv.education.map((edu) => (
+                      <article class="edu-item">
+                        <div class="entry-header">
+                          <h3 class="entry-role">{edu.degree}</h3>
+                          <span class="entry-period">{edu.period}</span>
+                        </div>
+                        <p class="entry-org" style="margin-bottom: 0;">
+                          {edu.institution}
+                        </p>
+                        {edu.note && <p class="edu-note">{edu.note}</p>}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <section class="card">
+                  <h2 class="section-label">{cv.leadershipTitle}</h2>
+                  <div class="leadership-list">
+                    {cv.leadership.map((item) => (
+                      <article class="leadership-item">
+                        <div class="entry-header">
+                          <h3 class="entry-role">{item.role}</h3>
+                          <span class="entry-period">{item.period}</span>
+                        </div>
+                        <p class="entry-org" style="margin-bottom: 0;">
+                          {item.organization}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
                 <section class="card">
                   <h2 class="section-label">{cv.projectsTitle}</h2>
                   <div class="projects-grid">
@@ -244,22 +332,6 @@ const canonicalUrl = profileMeta.siteUrl;
                       </a>
                     ))}
                   </div>
-                </section>
-
-                <section class="card">
-                  <h2 class="section-label">{cv.educationTitle}</h2>
-                  {cv.education.map((edu) => (
-                    <article class="edu-item">
-                      <div class="entry-header">
-                        <h3 class="entry-role">{edu.degree}</h3>
-                        <span class="entry-period">{edu.period}</span>
-                      </div>
-                      <p class="entry-org" style="margin-bottom: 0;">
-                        {edu.institution}
-                      </p>
-                      {edu.note && <p class="edu-note">{edu.note}</p>}
-                    </article>
-                  ))}
                 </section>
               </div>
             </div>
@@ -327,6 +399,21 @@ const canonicalUrl = profileMeta.siteUrl;
                 btn.classList.remove('copied');
               }, 1800);
             } catch {}
+          });
+        });
+
+        document.querySelectorAll('[data-cert-section]').forEach((section) => {
+          const buttons = section.querySelectorAll('[data-cert-filter]');
+          const items = section.querySelectorAll('[data-cert-category]');
+          buttons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const filter = btn.getAttribute('data-cert-filter') || 'all';
+              buttons.forEach((b) => b.classList.toggle('active', b === btn));
+              items.forEach((item) => {
+                const cat = item.getAttribute('data-cert-category');
+                item.hidden = filter !== 'all' && cat !== filter;
+              });
+            });
           });
         });
       })();

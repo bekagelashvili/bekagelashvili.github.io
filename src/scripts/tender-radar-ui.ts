@@ -19,7 +19,7 @@ export interface TenderRadarState {
   profiles: CpvInterestProfile[];
 }
 
-const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v2';
+const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v3';
 
 export function loadTenderRadarState(): TenderRadarState {
   try {

@@ -1,0 +1,67 @@
+name: Auto-sync Tenders (every 6h, no AI)
+
+on:
+  schedule:
+    # 04:20, 10:20, 16:20, 22:20 Georgia time (UTC+4)
+    - cron: '20 0,6,12,18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: tenders-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Keep a copy of the previous feed
+        run: cp public/tenders-live.json /tmp/tenders-prev.json || echo '{"tenders":[]}' > /tmp/tenders-prev.json
+
+      - name: Fetch live tenders & market research from procurement.gov.ge
+        run: node scripts/fetch-live-tenders.mjs
+
+      - name: Detect new tenders (plain diff)
+        id: diff
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/notify-new-tenders.mjs /tmp/tenders-prev.json public/tenders-live.json
+
+      - name: Commit updated feed
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "tender-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/tenders-live.json
+          git commit -m "chore(tenders): auto-sync $(date -u +'%Y-%m-%d %H:%M') UTC [${{ steps.diff.outputs.new_count }} new]"
+          git push
+
+      - name: Open notification issue (GitHub e-mails you)
+        if: steps.diff.outputs.new_count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create tenders --color 1D4E3F --description "Auto-detected tenders" --force
+          gh issue create \
+            --title "🏛️ ${{ steps.diff.outputs.new_count }} ახალი ტენდერი — $(TZ=Asia/Tbilisi date +'%d.%m.%Y %H:%M')" \
+            --body-file new-tenders.md \
+            --label tenders
+
+      - name: Redeploy website with the fresh feed
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --ref main

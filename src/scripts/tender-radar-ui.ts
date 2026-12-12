@@ -174,6 +174,40 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+function buildRemindersCard(isKa: boolean): HTMLElement {
+  const remCard = el('section', 'card');
+  remCard.appendChild(
+    el(
+      'h2',
+      'canvas-heading',
+      isKa
+        ? '📌 შესახსენებელი სია და მნიშვნელოვანი ნიუანსები'
+        : '📌 Operations Checklist & Key Nuances'
+    )
+  );
+  const remList = el('ul', 'highlights');
+  const reminders = isKa
+    ? [
+        'ყოველკვირეული ავტო-განახლება (0 ₾, AI-ის გარეშე): ყოველ ორშაბათს 09:30-ზე GitHub Actions ავტომატურად ამოწმებს 63500000, 55200000 და 92300000 კოდებს და ანახლებს bekagelashvili.github.io/?studio=1-ს.',
+        'GitHub-ის 60-დღიანი წესი: თუ 60 დღე რეპოზიტორიაში არც ერთი ახალი ტენდერი/კომიტი არ დაფიქსირდა, GitHub აჩერებს გრაფიკს — Actions → Auto-sync Tenders → Enable workflow 1 კლიკით რთავს.',
+        'ონლაინ vs localhost:4322: ავტომატურად ნახლდება ონლაინ საიტი (bekagelashvili.github.io/?studio=1). ლოკალურ ასლზე განახლებისთვის გაუშვით git pull ან npm run sync:tenders.',
+        'ბრაუზერის მეხსიერება (localStorage): ხელით ჩასწორებული CV, ხელმოწერა და სტატუსები ინახება ამ ბრაუზერში — სხვა კომპიუტერზე გადასატანად გამოიყენეთ 🔌 ინტეგრაციები → ☁️ Drive Sync ↑.',
+        'Telegram შეტყობინებები (უფასო): @BotFather-დან აღებული TELEGRAM_BOT_TOKEN და TELEGRAM_CHAT_ID ჩასვით GitHub Secrets-ში და ახალ ტენდერებზე მყისიერი მესიჯი მოგივათ.',
+      ]
+    : [
+        'Weekly Auto-Sync (0 GEL, No AI): Every Monday at 09:30 Tbilisi time, GitHub Actions scans CPV 63500000, 55200000, and 92300000 and updates bekagelashvili.github.io/?studio=1.',
+        'GitHub 60-day inactivity rule: If no commits/new tenders happen for 60 days, re-enable Auto-sync Tenders in GitHub Actions.',
+        'Live site vs localhost:4322: Only the live GitHub Pages site updates automatically; run git pull / npm run sync:tenders for local copies.',
+        'Browser storage: Local edits, signature, and statuses live in localStorage — use Integrations → Drive Sync ↑ before switching devices.',
+        'Telegram alerts (free): Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to GitHub Secrets for instant mobile notifications.',
+      ];
+  for (const rText of reminders) {
+    remList.appendChild(el('li', '', rText));
+  }
+  remCard.appendChild(remList);
+  return remCard;
+}
+
 export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
   const {
     rootEl,
@@ -542,6 +576,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
     splitGrid.appendChild(catCol);
 
     shell.appendChild(splitGrid);
+    shell.appendChild(buildRemindersCard(isKa));
     rootEl.replaceChildren(shell);
     return;
   }
@@ -1022,39 +1057,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
   });
   cpvCard.appendChild(cpvGrid);
   shell.appendChild(cpvCard);
-
-  // Reminder & Nuances Card
-  const remCard = el('section', 'card');
-  remCard.appendChild(
-    el(
-      'h2',
-      'canvas-heading',
-      isKa
-        ? '📌 შესახსენებელი სია და მნიშვნელოვანი ნიუანსები'
-        : '📌 Operations Checklist & Key Nuances'
-    )
-  );
-  const remList = el('ul', 'highlights');
-  const reminders = isKa
-    ? [
-        'ყოველკვირეული ავტო-განახლება (0 ₾, AI-ის გარეშე): ყოველ ორშაბათს 09:30-ზე GitHub Actions ავტომატურად ამოწმებს 63500000, 55200000 და 92300000 კოდებს და ანახლებს bekagelashvili.github.io/?studio=1-ს.',
-        'GitHub-ის 60-დღიანი წესი: თუ 60 დღე რეპოზიტორიაში არც ერთი ახალი ტენდერი/კომიტი არ დაფიქსირდა, GitHub აჩერებს გრაფიკს — Actions → Auto-sync Tenders → Enable workflow 1 კლიკით რთავს.',
-        'ონლაინ vs localhost:4322: ავტომატურად ნახლდება ონლაინ საიტი (bekagelashvili.github.io/?studio=1). ლოკალურ ასლზე განახლებისთვის გაუშვით git pull ან npm run sync:tenders.',
-        'ბრაუზერის მეხსიერება (localStorage): ხელით ჩასწორებული CV, ხელმოწერა და სტატუსები ინახება ამ ბრაუზერში — სხვა კომპიუტერზე გადასატანად გამოიყენეთ 🔌 ინტეგრაციები → ☁️ Drive Sync ↑.',
-        'Telegram შეტყობინებები (უფასო): @BotFather-დან აღებული TELEGRAM_BOT_TOKEN და TELEGRAM_CHAT_ID ჩასვით GitHub Secrets-ში და ახალ ტენდერებზე მყისიერი მესიჯი მოგივათ.',
-      ]
-    : [
-        'Weekly Auto-Sync (0 GEL, No AI): Every Monday at 09:30 Tbilisi time, GitHub Actions scans CPV 63500000, 55200000, and 92300000 and updates bekagelashvili.github.io/?studio=1.',
-        'GitHub 60-day inactivity rule: If no commits/new tenders happen for 60 days, re-enable Auto-sync Tenders in GitHub Actions.',
-        'Live site vs localhost:4322: Only the live GitHub Pages site updates automatically; run git pull / npm run sync:tenders for local copies.',
-        'Browser storage: Local edits, signature, and statuses live in localStorage — use Integrations → Drive Sync ↑ before switching devices.',
-        'Telegram alerts (free): Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to GitHub Secrets for instant mobile notifications.',
-      ];
-  for (const rText of reminders) {
-    remList.appendChild(el('li', '', rText));
-  }
-  remCard.appendChild(remList);
-  shell.appendChild(remCard);
+  shell.appendChild(buildRemindersCard(isKa));
 
   rootEl.replaceChildren(shell);
 }

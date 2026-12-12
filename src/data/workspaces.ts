@@ -158,12 +158,12 @@ function doPost(e) {
 export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
   ka: {
     navLabels: {
-      cv: '📄 CV / რეზიუმე',
-      'cover-letter': '✉️ სამოტივაციო',
-      youth: '🌍 ახალგაზრდული / Erasmus+',
-      grants: '💡 საგრანტო გვერდი',
-      tenders: '🏛️ ტენდერების გვერდი',
-      integrations: '🔌 ინტეგრაციები & ქსელი',
+      cv: 'CV',
+      'cover-letter': 'სამოტივაციო',
+      youth: 'Erasmus+',
+      grants: 'გრანტები',
+      tenders: 'ტენდერები',
+      integrations: 'ინტეგრაციები',
     },
     canvasControls: {
       addSection: '+ ბლოკის დამატება',
@@ -442,12 +442,12 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
 
   en: {
     navLabels: {
-      cv: '📄 CV / Resume',
-      'cover-letter': '✉️ Cover Letter',
-      youth: '🌍 Youth / Erasmus+',
-      grants: '💡 Grants Page',
-      tenders: '🏛️ Tenders Page',
-      integrations: '🔌 Integrations & Hub',
+      cv: 'CV',
+      'cover-letter': 'Cover Letter',
+      youth: 'Erasmus+',
+      grants: 'Grants',
+      tenders: 'Tenders',
+      integrations: 'Integrations',
     },
     canvasControls: {
       addSection: '+ Add Block',

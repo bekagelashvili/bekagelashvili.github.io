@@ -271,7 +271,15 @@ export function initCVBuilder(): void {
   const STORAGE_SIGNATURE_KEY = 'beka-studio-signature-data';
   const docRoot = document.documentElement;
   let editMode = false;
-  let activeDrawer: 'none' | 'matcher' | 'applog' | 'ai' = 'none';
+  let activeDrawer:
+    | 'none'
+    | 'layout'
+    | 'style'
+    | 'format'
+    | 'versions'
+    | 'matcher'
+    | 'applog'
+    | 'ai' = 'layout';
   let activeCertFilter: 'all' | CertificateCategory = 'all';
   let openBulletBanks = new Set<string>();
   let saveTimer: number | undefined;
@@ -364,6 +372,12 @@ export function initCVBuilder(): void {
       const m = master.cvData[lang];
       const c = rawState.cvData[lang];
       c.ui = deepClone(m.ui);
+      if (c.headline) {
+        c.headline = c.headline.replace(/სერტიფიციცირებული/g, 'სერტიფიცირებული');
+      }
+      if (c.summary) {
+        c.summary = c.summary.replace(/სერტიფიციცირებული/g, 'სერტიფიცირებული');
+      }
       if (!c.endorsements) c.endorsements = deepClone(m.endorsements);
       if (!c.endorsementsTitle) c.endorsementsTitle = m.endorsementsTitle;
       if (!c.coverLetter) c.coverLetter = deepClone(m.coverLetter);
@@ -585,9 +599,14 @@ export function initCVBuilder(): void {
     return state.profileMeta.portraitUrl || state.profileMeta.avatarUrl;
   };
 
+  const isEditableDocumentView = (): boolean =>
+    state.docMode !== 'integrations' &&
+    !(state.docMode === 'tenders' && activeTenderTab !== 'proposal');
+
   const syncDocumentAttributes = (): void => {
     const lang = getLang();
     const cv = state.cvData[lang];
+    const isDocView = isEditableDocumentView();
     document.title = cv.pageTitle;
     docRoot.dataset.layout = state.layoutMode;
     docRoot.dataset.density = state.densityMode;
@@ -603,17 +622,27 @@ export function initCVBuilder(): void {
       docRoot.style.removeProperty('--accent');
       docRoot.style.removeProperty('--accent-soft');
     }
-    docRoot.classList.toggle('edit-mode-active', editMode);
+    docRoot.classList.toggle('edit-mode-active', editMode && isDocView);
 
     if (editToggleBtn) {
-      editToggleBtn.hidden = !studioUnlocked;
-      editToggleBtn.textContent = editMode ? cv.ui.doneButton : cv.ui.editButton;
+      editToggleBtn.hidden = !studioUnlocked || !isDocView;
+      editToggleBtn.textContent = editMode
+        ? lang === 'ka'
+          ? '✓ მზადაა'
+          : '✓ Done'
+        : lang === 'ka'
+          ? 'რედაქტირება'
+          : 'Edit';
       editToggleBtn.classList.toggle('btn-editing', editMode);
       editToggleBtn.setAttribute('aria-pressed', String(editMode));
     }
 
     if (topExportDocBtn) {
-      topExportDocBtn.hidden = !studioUnlocked;
+      topExportDocBtn.hidden = !studioUnlocked || !isDocView;
+    }
+
+    if (printBtn) {
+      printBtn.hidden = !isDocView;
     }
 
     if (docModeBtn) {
@@ -876,7 +905,7 @@ export function initCVBuilder(): void {
   // STUDIO TOOLBAR & DRAWERS (Vacancy Matcher + Sent Applications Log)
   // ===========================================================================
   const renderEditorBar = (): void => {
-    if (!editMode || !studioUnlocked) {
+    if (!editMode || !studioUnlocked || !isEditableDocumentView()) {
       editorBarEl.hidden = true;
       editorBarEl.replaceChildren();
       return;
@@ -884,107 +913,91 @@ export function initCVBuilder(): void {
 
     editorBarEl.hidden = false;
     const lang = getLang();
+    const isKa = lang === 'ka';
     const cv = state.cvData[lang];
     const ui = cv.ui;
 
     const inner = el('div', 'editor-bar-inner');
 
-    // Top row: Hint + Doc Switch (CV vs Cover Letter) + Lock Studio
-    const topMetaRow = el('div', 'editor-controls-row');
-    topMetaRow.appendChild(el('p', 'editor-hint', ui.editHint));
+    // Primary 1-Row Minimalist Inspector Bar
+    const topBar = el('div', 'inspector-top-row');
+    const leftGroup = el('div', 'editor-group');
 
-    const modeRightGroup = el('div', 'editor-group');
-
-    // Undo / Redo buttons
     const undoBtn = el('button', 'editor-btn', '↶');
     undoBtn.type = 'button';
-    undoBtn.title = lang === 'ka' ? 'უკან (Cmd+Z)' : 'Undo (Cmd+Z)';
+    undoBtn.title = isKa ? 'უკან (Cmd+Z)' : 'Undo (Cmd+Z)';
     undoBtn.disabled = undoStack.length === 0;
     undoBtn.setAttribute('data-undo-btn', '1');
     undoBtn.addEventListener('click', undoState);
-    modeRightGroup.appendChild(undoBtn);
+    leftGroup.appendChild(undoBtn);
 
     const redoBtn = el('button', 'editor-btn', '↷');
     redoBtn.type = 'button';
-    redoBtn.title = lang === 'ka' ? 'წინ (Cmd+Shift+Z)' : 'Redo (Cmd+Shift+Z)';
+    redoBtn.title = isKa ? 'წინ (Cmd+Shift+Z)' : 'Redo (Cmd+Shift+Z)';
     redoBtn.disabled = redoStack.length === 0;
     redoBtn.setAttribute('data-redo-btn', '1');
     redoBtn.addEventListener('click', redoState);
-    modeRightGroup.appendChild(redoBtn);
+    leftGroup.appendChild(redoBtn);
 
     const a4Badge = el('span', 'a4-meter', '~1.0 A4');
     a4Badge.id = 'a4-meter-badge';
-    a4Badge.title = lang === 'ka' ? 'სავარაუდო A4 გვერდების რაოდენობა' : 'Estimated A4 page count';
-    modeRightGroup.appendChild(a4Badge);
+    a4Badge.title = isKa ? 'სავარაუდო A4 გვერდების რაოდენობა' : 'Estimated A4 page count';
+    leftGroup.appendChild(a4Badge);
 
-    const cvModeBtn = el(
+    const nav = el('div', 'inspector-nav');
+    const inspectorTabs: Array<{
+      key: typeof activeDrawer;
+      label: string;
+      show?: boolean;
+    }> = [
+      {
+        key: 'layout',
+        label: isKa ? 'შაბლონი' : 'Layout',
+        show: state.docMode === 'cv' || state.docMode === 'cover-letter',
+      },
+      { key: 'style', label: isKa ? 'დიზაინი' : 'Style', show: true },
+      { key: 'format', label: isKa ? 'ტექსტი & ხელმოწერა' : 'Text & Sign', show: true },
+      { key: 'versions', label: isKa ? 'ვერსიები' : 'Versions', show: true },
+      { key: 'matcher', label: isKa ? 'ვაკანსია' : 'Match', show: true },
+      { key: 'ai', label: 'AI', show: true },
+      {
+        key: 'applog',
+        label: isKa ? `ისტორია (${applications.length})` : `Sent (${applications.length})`,
+        show: true,
+      },
+    ];
+
+    if (
+      activeDrawer === 'layout' &&
+      state.docMode !== 'cv' &&
+      state.docMode !== 'cover-letter'
+    ) {
+      activeDrawer = 'style';
+    }
+
+    for (const tab of inspectorTabs) {
+      if (tab.show === false) continue;
+      const tBtn = el(
+        'button',
+        `inspector-tab ${activeDrawer === tab.key ? 'active' : ''}`,
+        tab.label
+      );
+      tBtn.type = 'button';
+      tBtn.setAttribute('data-drawer-btn', tab.key);
+      tBtn.addEventListener('click', () => {
+        activeDrawer = activeDrawer === tab.key ? 'none' : tab.key;
+        renderEditorBar();
+      });
+      nav.appendChild(tBtn);
+    }
+    leftGroup.appendChild(nav);
+    topBar.appendChild(leftGroup);
+
+    const lockBtn = el(
       'button',
-      `preset-chip ${state.docMode === 'cv' ? 'active' : ''}`,
-      ui.docModeCV
+      'editor-btn btn-ghost',
+      isKa ? 'სტუდიის დამალვა' : 'Lock Studio'
     );
-    cvModeBtn.type = 'button';
-    cvModeBtn.setAttribute('data-doc-switch', 'cv');
-    cvModeBtn.addEventListener('click', () => {
-      state.docMode = 'cv';
-      persistState();
-      renderAll();
-    });
-    modeRightGroup.appendChild(cvModeBtn);
-
-    const clModeBtn = el(
-      'button',
-      `preset-chip ${state.docMode === 'cover-letter' ? 'active' : ''}`,
-      ui.docModeCL
-    );
-    clModeBtn.type = 'button';
-    clModeBtn.setAttribute('data-doc-switch', 'cover-letter');
-    clModeBtn.addEventListener('click', () => {
-      state.docMode = 'cover-letter';
-      persistState();
-      renderAll();
-    });
-    modeRightGroup.appendChild(clModeBtn);
-
-    const matcherDrawerBtn = el(
-      'button',
-      `editor-btn ${activeDrawer === 'matcher' ? 'editor-btn-accent' : ''}`,
-      ui.matcherToggle
-    );
-    matcherDrawerBtn.type = 'button';
-    matcherDrawerBtn.setAttribute('data-drawer-btn', 'matcher');
-    matcherDrawerBtn.addEventListener('click', () => {
-      activeDrawer = activeDrawer === 'matcher' ? 'none' : 'matcher';
-      renderEditorBar();
-    });
-    modeRightGroup.appendChild(matcherDrawerBtn);
-
-    const appLogDrawerBtn = el(
-      'button',
-      `editor-btn ${activeDrawer === 'applog' ? 'editor-btn-accent' : ''}`,
-      `${ui.appLogToggle} (${applications.length})`
-    );
-    appLogDrawerBtn.type = 'button';
-    appLogDrawerBtn.setAttribute('data-drawer-btn', 'applog');
-    appLogDrawerBtn.addEventListener('click', () => {
-      activeDrawer = activeDrawer === 'applog' ? 'none' : 'applog';
-      renderEditorBar();
-    });
-    modeRightGroup.appendChild(appLogDrawerBtn);
-
-    const aiDrawerBtn = el(
-      'button',
-      `editor-btn ${activeDrawer === 'ai' ? 'editor-btn-accent' : ''}`,
-      lang === 'ka' ? '✨ AI ასისტენტი' : '✨ AI Assistant'
-    );
-    aiDrawerBtn.type = 'button';
-    aiDrawerBtn.setAttribute('data-drawer-btn', 'ai');
-    aiDrawerBtn.addEventListener('click', () => {
-      activeDrawer = activeDrawer === 'ai' ? 'none' : 'ai';
-      renderEditorBar();
-    });
-    modeRightGroup.appendChild(aiDrawerBtn);
-
-    const lockBtn = el('button', 'editor-btn', ui.lockStudioButton);
     lockBtn.type = 'button';
     lockBtn.setAttribute('data-lock-studio', '1');
     lockBtn.addEventListener('click', () => {
@@ -995,13 +1008,12 @@ export function initCVBuilder(): void {
       } catch {}
       renderAll();
     });
-    modeRightGroup.appendChild(lockBtn);
+    topBar.appendChild(lockBtn);
+    inner.appendChild(topBar);
 
-    topMetaRow.appendChild(modeRightGroup);
-    inner.appendChild(topMetaRow);
-
-    // Row 2: Presets (or Cover Letter Templates) + Layout / Density / Photo
-    const formatRow = el('div', 'editor-controls-row');
+    // PANEL 1: LAYOUT & PRESETS
+    if (activeDrawer === 'layout') {
+      const formatRow = el('div', 'inspector-panel');
 
     if (state.docMode === 'cv') {
       const presetGroup = el('div', 'editor-group');
@@ -1146,10 +1158,14 @@ export function initCVBuilder(): void {
         clGroup.appendChild(btn);
       }
       formatRow.appendChild(clGroup);
+      }
+      inner.appendChild(formatRow);
     }
 
-    // Saved Versions + Backup / Restore / Reset
-    const versionGroup = el('div', 'editor-group');
+    // PANEL 2: SAVED VERSIONS + BACKUP / RESTORE / RESET
+    if (activeDrawer === 'versions') {
+      const verPanel = el('div', 'inspector-panel');
+      const versionGroup = el('div', 'editor-group');
     versionGroup.appendChild(el('span', 'editor-label', ui.savedVersionsLabel));
 
     const select = el('select', 'version-select');
@@ -1273,13 +1289,14 @@ export function initCVBuilder(): void {
     });
     versionGroup.appendChild(resetBtn);
 
-    formatRow.appendChild(versionGroup);
-    inner.appendChild(formatRow);
+      verPanel.appendChild(versionGroup);
+      inner.appendChild(verPanel);
+    }
 
-    // Row 3: Themes + 5 Georgian Fonts + Custom Accent Color + Lightness + Rich Text Formatting
-    const styleRow = el('div', 'editor-controls-row');
-
-    const themeGroup = el('div', 'editor-group');
+    // PANEL 3: STYLE (Themes + 5 Georgian Fonts + Color + Lightness + Scale)
+    if (activeDrawer === 'style') {
+      const styleRow = el('div', 'inspector-panel');
+      const themeGroup = el('div', 'editor-group');
     themeGroup.appendChild(el('span', 'editor-label', ui.themeLabel));
     const themeSel = el('select', 'version-select');
     themeSel.name = 'cv-color-theme';
@@ -1370,124 +1387,121 @@ export function initCVBuilder(): void {
       requestAnimationFrame(updateA4Meter);
     });
     themeGroup.appendChild(scaleSlider);
+      styleRow.appendChild(themeGroup);
+      inner.appendChild(styleRow);
+    }
 
-    // QR Code Toggle
-    const qrBtn = el(
-      'button',
-      `preset-chip ${state.showQr ? 'active' : ''}`,
-      state.showQr ? '📱 QR ✓' : '📱 QR'
-    );
-    qrBtn.type = 'button';
-    qrBtn.setAttribute('data-qr-toggle', '1');
-    qrBtn.title = lang === 'ka' ? 'ბეჭდური QR კოდის ჩვენება' : 'Show printable QR code';
-    qrBtn.addEventListener('click', () => {
-      state.showQr = !state.showQr;
-      persistState();
-      renderAll();
-    });
-    themeGroup.appendChild(qrBtn);
+    // PANEL 4: TEXT FORMATTING, QR & SIGNATURE
+    if (activeDrawer === 'format') {
+      const textPanel = el('div', 'inspector-panel');
+      const fmtGroup = el('div', 'editor-group');
+      fmtGroup.appendChild(el('span', 'editor-label', ui.formatLabel));
 
-    // Signature Upload / Clear
-    const existingSig = loadSignatureData();
-    const sigFileInput = document.createElement('input');
-    sigFileInput.type = 'file';
-    sigFileInput.accept = 'image/*';
-    sigFileInput.hidden = true;
-    sigFileInput.addEventListener('change', async () => {
-      const f = sigFileInput.files?.[0];
-      if (!f) return;
-      try {
-        const dataUrl = await resizeImageToDataUrl(f, 340);
-        saveSignatureData(dataUrl);
+      const makeFormatBtn = (
+        label: string,
+        cmd: string,
+        title: string,
+        extraCss = ''
+      ): HTMLButtonElement => {
+        const b = el('button', `format-btn ${extraCss}`, label);
+        b.type = 'button';
+        b.title = title;
+        b.setAttribute('data-rich-cmd', cmd);
+        b.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+        });
+        b.addEventListener('click', () => {
+          if (cmd === 'createLink') {
+            const url = window.prompt(ui.linkPrompt, 'https://');
+            if (!url || !url.trim()) return;
+            document.execCommand('createLink', false, url.trim());
+          } else {
+            document.execCommand(cmd, false);
+          }
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.isContentEditable) {
+            active.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
+        return b;
+      };
+
+      const boldB = makeFormatBtn('B', 'bold', 'Bold');
+      boldB.style.fontWeight = '700';
+      const italicB = makeFormatBtn('I', 'italic', 'Italic');
+      italicB.style.fontStyle = 'italic';
+      const underB = makeFormatBtn('U', 'underline', 'Underline');
+      underB.style.textDecoration = 'underline';
+      const linkB = makeFormatBtn(isKa ? 'ლინკი' : 'Link', 'createLink', ui.addLinkButton);
+      const unlinkB = makeFormatBtn(
+        isKa ? 'ლინკის მოხსნა' : 'Unlink',
+        'unlink',
+        ui.unlinkButton
+      );
+
+      fmtGroup.appendChild(boldB);
+      fmtGroup.appendChild(italicB);
+      fmtGroup.appendChild(underB);
+      fmtGroup.appendChild(linkB);
+      fmtGroup.appendChild(unlinkB);
+
+      const qrBtn = el(
+        'button',
+        `preset-chip ${state.showQr ? 'active' : ''}`,
+        state.showQr ? 'QR ✓' : 'QR'
+      );
+      qrBtn.type = 'button';
+      qrBtn.setAttribute('data-qr-toggle', '1');
+      qrBtn.title = isKa ? 'ბეჭდური QR კოდის ჩვენება' : 'Show printable QR code';
+      qrBtn.addEventListener('click', () => {
+        state.showQr = !state.showQr;
+        persistState();
         renderAll();
-      } catch {}
-    });
-    themeGroup.appendChild(sigFileInput);
-
-    const sigBtn = el(
-      'button',
-      `preset-chip ${existingSig ? 'active' : ''}`,
-      existingSig
-        ? lang === 'ka'
-          ? '✍️ ხელმოწერა ×'
-          : '✍️ Clear Sign'
-        : lang === 'ka'
-          ? '✍️ ხელმოწერა'
-          : '✍️ Signature'
-    );
-    sigBtn.type = 'button';
-    sigBtn.setAttribute('data-signature-btn', '1');
-    sigBtn.addEventListener('click', () => {
-      if (loadSignatureData()) {
-        saveSignatureData('');
-        renderAll();
-      } else {
-        sigFileInput.click();
-      }
-    });
-    themeGroup.appendChild(sigBtn);
-
-    styleRow.appendChild(themeGroup);
-
-    // Rich Text Formatting Group (Bold, Italic, Underline, Link, Unlink)
-    const fmtGroup = el('div', 'editor-group');
-    fmtGroup.appendChild(el('span', 'editor-label', ui.formatLabel));
-
-    const makeFormatBtn = (label: string, cmd: string, title: string, extraCss = ''): HTMLButtonElement => {
-      const b = el('button', `format-btn ${extraCss}`, label);
-      b.type = 'button';
-      b.title = title;
-      b.setAttribute('data-rich-cmd', cmd);
-      b.addEventListener('mousedown', (e) => {
-        // Prevent losing text selection inside active contenteditable
-        e.preventDefault();
       });
-      b.addEventListener('click', () => {
-        if (cmd === 'createLink') {
-          const url = window.prompt(ui.linkPrompt, 'https://');
-          if (!url || !url.trim()) return;
-          document.execCommand('createLink', false, url.trim());
+      fmtGroup.appendChild(qrBtn);
+
+      const existingSig = loadSignatureData();
+      const sigFileInput = document.createElement('input');
+      sigFileInput.type = 'file';
+      sigFileInput.accept = 'image/*';
+      sigFileInput.hidden = true;
+      sigFileInput.addEventListener('change', async () => {
+        const f = sigFileInput.files?.[0];
+        if (!f) return;
+        try {
+          const dataUrl = await resizeImageToDataUrl(f, 340);
+          saveSignatureData(dataUrl);
+          renderAll();
+        } catch {}
+      });
+      fmtGroup.appendChild(sigFileInput);
+
+      const sigBtn = el(
+        'button',
+        `preset-chip ${existingSig ? 'active' : ''}`,
+        existingSig
+          ? isKa
+            ? 'ხელმოწერა ×'
+            : 'Clear Sign'
+          : isKa
+            ? 'ხელმოწერა'
+            : 'Signature'
+      );
+      sigBtn.type = 'button';
+      sigBtn.setAttribute('data-signature-btn', '1');
+      sigBtn.addEventListener('click', () => {
+        if (loadSignatureData()) {
+          saveSignatureData('');
+          renderAll();
         } else {
-          document.execCommand(cmd, false);
-        }
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && active.isContentEditable) {
-          active.dispatchEvent(new Event('input', { bubbles: true }));
+          sigFileInput.click();
         }
       });
-      return b;
-    };
+      fmtGroup.appendChild(sigBtn);
 
-    const boldB = makeFormatBtn('B', 'bold', 'Bold');
-    boldB.style.fontWeight = '700';
-    const italicB = makeFormatBtn('I', 'italic', 'Italic');
-    italicB.style.fontStyle = 'italic';
-    const underB = makeFormatBtn('U', 'underline', 'Underline');
-    underB.style.textDecoration = 'underline';
-    const linkB = makeFormatBtn(ui.addLinkButton, 'createLink', ui.addLinkButton);
-    const unlinkB = makeFormatBtn(ui.unlinkButton, 'unlink', ui.unlinkButton);
-
-    fmtGroup.appendChild(boldB);
-    fmtGroup.appendChild(italicB);
-    fmtGroup.appendChild(underB);
-    fmtGroup.appendChild(linkB);
-    fmtGroup.appendChild(unlinkB);
-
-    const docDownloadBtn = el(
-      'button',
-      'editor-btn',
-      workspacesMaster[lang].canvasControls.exportDocBtn
-    );
-    docDownloadBtn.type = 'button';
-    docDownloadBtn.setAttribute('data-export-doc', '1');
-    docDownloadBtn.addEventListener('click', () => {
-      exportElementAsWordDoc(rootEl, `Beka_Gelashvili_${state.docMode}`);
-    });
-    fmtGroup.appendChild(docDownloadBtn);
-
-    styleRow.appendChild(fmtGroup);
-
-    inner.appendChild(styleRow);
+      textPanel.appendChild(fmtGroup);
+      inner.appendChild(textPanel);
+    }
 
     // =========================================================================
     // DRAWER A: VACANCY KEYWORD MATCHER

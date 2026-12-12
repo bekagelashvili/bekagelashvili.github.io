@@ -174,24 +174,25 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function buildRemindersCard(isKa: boolean): HTMLElement {
-  const remCard = el('section', 'card');
-  remCard.appendChild(
-    el(
-      'h2',
-      'canvas-heading',
-      isKa
-        ? '📌 შესახსენებელი სია და მნიშვნელოვანი ნიუანსები'
-        : '📌 Operations Checklist & Key Nuances'
-    )
+function buildRemindersCard(isKa: boolean, openByDefault = false): HTMLElement {
+  const details = document.createElement('details');
+  details.className = 'minimal-details';
+  if (openByDefault) details.open = true;
+  const summary = el(
+    'summary',
+    '',
+    isKa
+      ? 'შესახსენებელი სია და ავტო-განახლების ნიუანსები'
+      : 'Operations Checklist & Key Nuances'
   );
+  details.appendChild(summary);
   const remList = el('ul', 'highlights');
   const reminders = isKa
     ? [
         'ყოველკვირეული ავტო-განახლება (0 ₾, AI-ის გარეშე): ყოველ ორშაბათს 09:30-ზე GitHub Actions ავტომატურად ამოწმებს 63500000, 55200000 და 92300000 კოდებს და ანახლებს bekagelashvili.github.io/?studio=1-ს.',
         'GitHub-ის 60-დღიანი წესი: თუ 60 დღე რეპოზიტორიაში არც ერთი ახალი ტენდერი/კომიტი არ დაფიქსირდა, GitHub აჩერებს გრაფიკს — Actions → Auto-sync Tenders → Enable workflow 1 კლიკით რთავს.',
         'ონლაინ vs localhost:4322: ავტომატურად ნახლდება ონლაინ საიტი (bekagelashvili.github.io/?studio=1). ლოკალურ ასლზე განახლებისთვის გაუშვით git pull ან npm run sync:tenders.',
-        'ბრაუზერის მეხსიერება (localStorage): ხელით ჩასწორებული CV, ხელმოწერა და სტატუსები ინახება ამ ბრაუზერში — სხვა კომპიუტერზე გადასატანად გამოიყენეთ 🔌 ინტეგრაციები → ☁️ Drive Sync ↑.',
+        'ბრაუზერის მეხსიერება (localStorage): ხელით ჩასწორებული CV, ხელმოწერა და სტატუსები ინახება ამ ბრაუზერში — სხვა კომპიუტერზე გადასატანად გამოიყენეთ ინტეგრაციები → Drive Sync ↑.',
         'Telegram შეტყობინებები (უფასო): @BotFather-დან აღებული TELEGRAM_BOT_TOKEN და TELEGRAM_CHAT_ID ჩასვით GitHub Secrets-ში და ახალ ტენდერებზე მყისიერი მესიჯი მოგივათ.',
       ]
     : [
@@ -204,8 +205,8 @@ function buildRemindersCard(isKa: boolean): HTMLElement {
   for (const rText of reminders) {
     remList.appendChild(el('li', '', rText));
   }
-  remCard.appendChild(remList);
-  return remCard;
+  details.appendChild(remList);
+  return details;
 }
 
 export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
@@ -234,21 +235,21 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
   const tabs: Array<{ key: TenderSubTab; label: string }> = [
     {
       key: 'dashboard',
-      label: isKa ? '📊 დღის მიმოხილვა' : '📊 Overview',
+      label: isKa ? 'მიმოხილვა' : 'Overview',
     },
     {
       key: 'list',
       label: isKa
-        ? `📡 ტენდერები & კვლევები (${radar.tenders.length})`
-        : `📡 Tenders & Research (${radar.tenders.length})`,
+        ? `ტენდერები (${radar.tenders.length})`
+        : `Tenders (${radar.tenders.length})`,
     },
     {
       key: 'cpv',
-      label: isKa ? '🎯 CPV & ინტერესები' : '🎯 CPV & Interests',
+      label: isKa ? 'CPV კოდები' : 'CPV Codes',
     },
     {
       key: 'proposal',
-      label: isKa ? '📝 წინადადების დოკუმენტი' : '📝 Proposal Document',
+      label: isKa ? 'წინადადება' : 'Proposal',
     },
   ];
 
@@ -264,16 +265,26 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
     subNav.appendChild(btn);
   });
 
+  const portalLink = el(
+    'a',
+    'btn btn-ghost tender-portal-link',
+    'procurement.gov.ge ↗'
+  );
+  portalLink.href = PROCUREMENT_PORTAL_URL;
+  portalLink.target = '_blank';
+  portalLink.rel = 'noopener noreferrer';
+  subNav.appendChild(portalLink);
+
   const syncBtn = el(
     'button',
     'btn',
     isSyncingLiveFeed
       ? isKa
-        ? '⏳ განახლება…'
-        : '⏳ Syncing…'
+        ? 'განახლება…'
+        : 'Syncing…'
       : isKa
-        ? '🔄 განახლება'
-        : '🔄 Refresh Live'
+        ? '↻ განახლება'
+        : '↻ Sync'
   );
   syncBtn.type = 'button';
   syncBtn.setAttribute('data-sync-live-tenders', '1');
@@ -283,21 +294,11 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       ? 'ცოცხალი ტენდერების განახლება'
       : 'Refresh live tenders';
   syncBtn.addEventListener('click', async () => {
-    syncBtn.textContent = isKa ? '⏳ განახლება…' : '⏳ Syncing…';
+    syncBtn.textContent = isKa ? 'განახლება…' : 'Syncing…';
     await syncLiveTendersFeed(radar);
     onRadarUpdated();
   });
   subNav.appendChild(syncBtn);
-
-  const portalLink = el(
-    'a',
-    'btn tender-portal-link',
-    '🌐 tenders.procurement.gov.ge ↗'
-  );
-  portalLink.href = PROCUREMENT_PORTAL_URL;
-  portalLink.target = '_blank';
-  portalLink.rel = 'noopener noreferrer';
-  subNav.appendChild(portalLink);
 
   shell.appendChild(subNav);
 
@@ -327,19 +328,19 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       el(
         'h1',
         'hero-name',
-        isKa ? `დღის მიმოხილვა — ${todayStr}` : `Tender Radar — ${todayStr}`
+        isKa ? `ტენდერების რადარი` : `Tender Radar`
       )
     );
     const syncNote = radar.lastSyncedAt
-      ? ` · 🟢 ${isKa ? 'ავტო-განახლება (კვირაში ერთხელ) — ბოლო:' : 'Auto-sync (weekly) — last:'} ${new Date(radar.lastSyncedAt).toLocaleString(isKa ? 'ka-GE' : 'en-GB')}`
+      ? ` · ${isKa ? 'განახლდა:' : 'Synced:'} ${todayStr}`
       : '';
     titleBox.appendChild(
       el(
         'p',
         'hero-headline',
         (isKa
-          ? 'მხოლოდ თქვენი CPV კატეგორიები: 63500000 (ტურისტული სააგენტო), 55200000 (ბუნების წიაღში დასვენება), 92300000 (გასართობი)'
-          : 'Focused CPVs: 63500000 (Travel Agencies), 55200000 (Nature & Camps), 92300000 (Entertainment)') + syncNote
+          ? 'CPV 63500000 · 55200000 · 92300000 · ავტო-განახლება: ორშაბათობით 09:30'
+          : 'CPV 63500000 · 55200000 · 92300000 · Auto-sync: Mondays 09:30') + syncNote
       )
     );
     headRow.appendChild(titleBox);
@@ -444,7 +445,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       el(
         'h2',
         'canvas-heading',
-        isKa ? '🔥 მაღალი რელევანტურობის ტენდერები' : '🔥 High Relevance Tenders'
+        isKa ? 'აქტიური შესაძლებლობები' : 'Active Opportunities'
       )
     );
     const topItems = [...activeItems]
@@ -518,7 +519,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         const openLink = el(
           'a',
           'btn',
-          isKa ? '🔗 გახსნა პორტალზე ↗' : '🔗 Open Tender ↗'
+          isKa ? 'პორტალზე ↗' : 'Portal ↗'
         );
         openLink.href = item.tender.url;
         openLink.target = '_blank';
@@ -528,7 +529,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         const prepBtn = el(
           'button',
           'add-btn',
-          isKa ? '📝 შეთავაზების მომზადება' : '📝 Prepare Proposal'
+          isKa ? 'წინადადება' : 'Proposal'
         );
         prepBtn.type = 'button';
         prepBtn.addEventListener('click', () => onPrepareProposal(item.tender));
@@ -547,7 +548,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       el(
         'h2',
         'canvas-heading',
-        isKa ? '📊 კატეგორიების განაწილება' : '📊 Category Distribution'
+        isKa ? 'კატეგორიები' : 'Categories'
       )
     );
     const maxCount = Math.max(
@@ -1057,7 +1058,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
   });
   cpvCard.appendChild(cpvGrid);
   shell.appendChild(cpvCard);
-  shell.appendChild(buildRemindersCard(isKa));
+  shell.appendChild(buildRemindersCard(isKa, true));
 
   rootEl.replaceChildren(shell);
 }

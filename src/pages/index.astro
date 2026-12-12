@@ -103,20 +103,18 @@ const masterDataJson = JSON.stringify({
             type="button"
             class="btn"
             aria-label="Toggle color theme"
+            title="Toggle Light / Dark theme"
           >
             <span id="theme-icon">◐</span>
-            <span data-lang-block="ka">თემა</span>
-            <span data-lang-block="en">Theme</span>
           </button>
 
-          <button id="top-export-doc" type="button" class="btn" hidden>
-            <span data-lang-block="ka">📝 .doc</span>
-            <span data-lang-block="en">📝 .doc</span>
+          <button id="top-export-doc" type="button" class="btn" hidden title="Download Word (.doc)">
+            <span>.doc</span>
           </button>
 
           <button id="print-btn" type="button" class="btn btn-primary">
-            <span data-lang-block="ka">{cvData.ka.printButtonLabel}</span>
-            <span data-lang-block="en">{cvData.en.printButtonLabel}</span>
+            <span data-lang-block="ka">PDF / ბეჭდვა</span>
+            <span data-lang-block="en">PDF / Print</span>
           </button>
         </div>
       </div>

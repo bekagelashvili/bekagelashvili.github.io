@@ -39,19 +39,32 @@ export const PROCUREMENT_PORTAL_URL = 'https://tenders.procurement.gov.ge/public
 export const DEFAULT_CPV_PROFILES: CpvInterestProfile[] = [
   {
     key: 'tourism_events',
-    labelKa: '⭐ ტურები, ტუროპერატორები & ღონისძიებები (პრიორიტეტი #1)',
-    labelEn: '⭐ Tours, Travel Agencies & Events (Priority #1)',
+    labelKa: '⭐ ტურები, გიდები, სასტუმროები, ბანაკები & ღონისძიებები (პრიორიტეტი #1)',
+    labelEn: '⭐ Tours, Guides, Hotels, Camps & Events (Priority #1)',
     cpvCodes: [
       '63500000',
       '63510000',
       '63511000',
       '63512000',
+      '63514000',
       '63515000',
+      '63516000',
       '55100000',
+      '55110000',
+      '55120000',
+      '55130000',
       '55200000',
-      '79900000',
+      '55220000',
+      '55240000',
+      '55243000',
+      '79950000',
+      '79951000',
       '79952000',
+      '79952100',
+      '79953000',
       '92300000',
+      '92330000',
+      '92622000',
     ],
     keywords: [
       'ტურ',
@@ -60,10 +73,13 @@ export const DEFAULT_CPV_PROFILES: CpvInterestProfile[] = [
       'ტუროპერატორ',
       'სასტუმრო',
       'დაბინავებ',
+      'ბანაკ',
+      'კემპინგ',
       'ბუნების წიაღ',
       'ღონისძიებ',
       'ფესტივალ',
       'კულტურ',
+      'კონფერენც',
       'გასართობ',
       'მარშრუტ',
       'ბათუმ',
@@ -75,31 +91,67 @@ export const DEFAULT_CPV_PROFILES: CpvInterestProfile[] = [
     enabled: true,
   },
   {
+    key: 'logistics_supply',
+    labelKa: '🚐 ტურისტული ტრანსპორტი, ჩარტერი & ჯგუფური კვება/კეიტერინგი',
+    labelEn: '🚐 Tour Transport, Charter & Group Catering',
+    cpvCodes: ['60140000', '60170000', '55300000', '55520000', '37410000'],
+    keywords: [
+      'ტრანსპორტ',
+      'გადაყვან',
+      'არარეგულარულ',
+      'დაქირავება მძღოლთან',
+      'კვება',
+      'კეიტერინგ',
+      'რესტორ',
+      'სალაშქრო',
+      'აღჭურვილ',
+      'transport',
+      'catering',
+    ],
+    enabled: true,
+  },
+  {
     key: 'media_drone',
-    labelKa: 'ვიდეო, ფოტო, დრონი & მარკეტინგი',
-    labelEn: 'Video, Photo, Drone & Marketing',
-    cpvCodes: ['92111200', '79961000', '79340000', '92110000'],
+    labelKa: '🎬 დრონი (აერო-გადაღება), ვიდეო, ფოტო & ტურისტული მარკეტინგი',
+    labelEn: '🎬 Drone Aerial, Video, Photo & Tourism Marketing',
+    cpvCodes: [
+      '79961200',
+      '79960000',
+      '79961000',
+      '79961100',
+      '92110000',
+      '92111000',
+      '92111200',
+      '92111210',
+      '92111220',
+      '79340000',
+      '79341000',
+      '79341400',
+      '79341500',
+      '79342000',
+    ],
     keywords: [
       'ვიდეო',
       'ფოტო',
       'დრონ',
+      'საჰაერო',
       'აერო',
       'სარეკლამო',
       'კონტენტ',
       'მარკეტინგ',
+      'სოც. მედია',
       'პრომო',
       'video',
       'photo',
       'drone',
-      'media',
     ],
     enabled: true,
   },
   {
     key: 'training_consulting',
-    labelKa: 'ტრენინგები, განათლება & კონსალტინგი',
-    labelEn: 'Training, Education & Consulting',
-    cpvCodes: ['80500000', '80530000', '79410000', '80400000'],
+    labelKa: '🎓 ტრენინგები, ახალგაზრდული პროგრამები & კონსალტინგი',
+    labelEn: '🎓 Trainings, Youth Programs & Consulting',
+    cpvCodes: ['80500000', '80510000', '80530000', '80400000', '79410000'],
     keywords: [
       'ტრენინგ',
       'სემინარ',
@@ -108,48 +160,27 @@ export const DEFAULT_CPV_PROFILES: CpvInterestProfile[] = [
       'ახალგაზრდ',
       'კონსულტ',
       'სწავლებ',
+      'კვალიფიკაც',
       'training',
       'workshop',
-      'youth',
     ],
     enabled: true,
   },
   {
     key: 'web_digital',
-    labelKa: 'ვებ-დიზაინი, ციფრული სისტემები & AI',
-    labelEn: 'Web Design, Digital & AI',
-    cpvCodes: ['72413000', '72212000', '72000000', '79822500'],
+    labelKa: '💻 ვებ-საიტების დიზაინი & ციფრული პორტალები',
+    labelEn: '💻 Website Design & Digital Portals',
+    cpvCodes: ['72413000', '72212000'],
     keywords: [
       'ვებ',
-      'საიტ',
+      'ვებსაიტ',
       'პორტალ',
       'დიზაინ',
       'ციფრულ',
       'აპლიკაც',
       'პროგრამ',
-      'web',
       'website',
       'digital',
-      'ai',
-    ],
-    enabled: true,
-  },
-  {
-    key: 'logistics_supply',
-    labelKa: 'ტურ-ტრანსპორტი, კვება & საველე ლოჯისტიკა',
-    labelEn: 'Tour Transport, Catering & Field Logistics',
-    cpvCodes: ['60100000', '55300000', '55500000', '39100000'],
-    keywords: [
-      'ტრანსპორტ',
-      'გადაყვან',
-      'კვება',
-      'რესტორ',
-      'ლოჯისტიკ',
-      'აღჭურვილ',
-      'სალაშქრო',
-      'logistics',
-      'transport',
-      'catering',
     ],
     enabled: true,
   },
@@ -167,10 +198,12 @@ export function computeTenderRelevance(
 
   let score = 45;
   if (profile) {
-    score += tender.category === 'tourism_events' ? 28 : 18;
+    score += tender.category === 'tourism_events' ? 28 : tender.category === 'logistics_supply' || tender.category === 'media_drone' ? 21 : 17;
     const cpvClean = tender.cpv.replace(/[^0-9]/g, '');
-    if (profile.cpvCodes.some((c) => cpvClean.startsWith(c.slice(0, 3)))) {
+    if (profile.cpvCodes.some((c) => cpvClean.startsWith(c.slice(0, 4)))) {
       score += 18;
+    } else if (profile.cpvCodes.some((c) => cpvClean.startsWith(c.slice(0, 3)))) {
+      score += 12;
     }
     let kwHits = 0;
     for (const kw of profile.keywords) {
@@ -178,11 +211,14 @@ export function computeTenderRelevance(
         kwHits += 1;
       }
     }
-    score += Math.min(17, kwHits * 6);
+    score += Math.min(16, kwHits * 5);
   }
 
-  if (tender.budgetGel >= 3000 && tender.budgetGel <= 60000) {
-    score += 5;
+  if (/ბათუმ|აჭარ|ქობულეთ|ხელვაჩაურ|შუახევ|ხულო|ქედა|ტურიზმ|ემ თი ეი/i.test(haystack)) {
+    score += 7;
+  }
+  if (tender.budgetGel >= 2000 && tender.budgetGel <= 80000) {
+    score += 4;
   }
 
   const clamped = Math.max(10, Math.min(99, score));
@@ -199,16 +235,6 @@ export function daysUntilDeadline(deadlineAt: string): number | null {
   const now = new Date();
   const diffMs = target.getTime() - now.getTime();
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-}
-
-function futureDateISO(daysFromNow: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  return d.toISOString().slice(0, 10);
-}
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 export function createDemoTenders(): TenderOpportunity[] {

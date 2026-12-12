@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '20 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -34,6 +36,10 @@ jobs:
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
+
+      - name: Sync live tenders & market research from procurement.gov.ge
+        continue-on-error: true
+        run: node scripts/fetch-live-tenders.mjs
 
       - name: Build Astro static site
         env:

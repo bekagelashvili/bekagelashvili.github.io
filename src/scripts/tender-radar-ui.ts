@@ -17,9 +17,93 @@ export type TenderSubTab = 'dashboard' | 'list' | 'cpv' | 'proposal';
 export interface TenderRadarState {
   tenders: TenderOpportunity[];
   profiles: CpvInterestProfile[];
+  lastSyncedAt?: string;
 }
 
-const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v3';
+interface LiveFeedPayload {
+  updatedAt?: string;
+  totalCount?: number;
+  tenders?: TenderOpportunity[];
+}
+
+const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v4';
+let initialAutoSyncTriggered = false;
+let isSyncingLiveFeed = false;
+
+export async function syncLiveTendersFeed(
+  radar: TenderRadarState
+): Promise<{ ok: boolean; count: number; updatedAt?: string }> {
+  if (isSyncingLiveFeed) {
+    return { ok: false, count: radar.tenders.length };
+  }
+  isSyncingLiveFeed = true;
+  try {
+    const res = await fetch(`/tenders-live.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      isSyncingLiveFeed = false;
+      return { ok: false, count: radar.tenders.length };
+    }
+    const payload = (await res.json()) as LiveFeedPayload;
+    const incoming = Array.isArray(payload.tenders) ? payload.tenders : [];
+    if (incoming.length === 0) {
+      isSyncingLiveFeed = false;
+      return { ok: false, count: radar.tenders.length };
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    // Preserve user's saved statuses (applied / won / archived) by code or id
+    const savedStatusByKey = new Map<string, TenderStatus>();
+    const customUserItems: TenderOpportunity[] = [];
+
+    for (const oldItem of radar.tenders) {
+      if (oldItem.status !== 'active') {
+        savedStatusByKey.set(oldItem.code, oldItem.status);
+        savedStatusByKey.set(oldItem.id, oldItem.status);
+      }
+      const isSystemItem =
+        oldItem.id.startsWith('live-') ||
+        oldItem.id.startsWith('real-') ||
+        Boolean(oldItem.isDemo);
+      if (!isSystemItem) {
+        customUserItems.push(oldItem);
+      } else if (oldItem.status === 'applied' || oldItem.status === 'won') {
+        // Keep applied/won tenders even after they expire from the live portal
+        if (!incoming.some((inc) => inc.code === oldItem.code)) {
+          customUserItems.push(oldItem);
+        }
+      }
+    }
+
+    const mergedLive: TenderOpportunity[] = [];
+    const seenCodes = new Set<string>(customUserItems.map((x) => x.code));
+
+    for (const item of incoming) {
+      if (seenCodes.has(item.code)) continue;
+      const savedSt =
+        savedStatusByKey.get(item.code) || savedStatusByKey.get(item.id) || 'active';
+      if (savedSt === 'active' && item.deadlineAt && item.deadlineAt < todayIso) {
+        continue;
+      }
+      seenCodes.add(item.code);
+      mergedLive.push({
+        ...item,
+        status: savedSt,
+        isDemo: false,
+      });
+    }
+
+    radar.tenders = [...customUserItems, ...mergedLive];
+    radar.lastSyncedAt = payload.updatedAt || new Date().toISOString();
+    saveTenderRadarState(radar);
+    isSyncingLiveFeed = false;
+    return { ok: true, count: radar.tenders.length, updatedAt: radar.lastSyncedAt };
+  } catch {
+    isSyncingLiveFeed = false;
+    return { ok: false, count: radar.tenders.length };
+  }
+}
 
 export function loadTenderRadarState(): TenderRadarState {
   try {
@@ -32,6 +116,7 @@ export function loadTenderRadarState(): TenderRadarState {
           Array.isArray(parsed.profiles) && parsed.profiles.length > 0
             ? parsed.profiles
             : structuredClone(DEFAULT_CPV_PROFILES),
+        lastSyncedAt: parsed.lastSyncedAt,
       };
     }
   } catch {}
@@ -103,6 +188,13 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
   const isKa = lang === 'ka';
   const shell = el('div', 'tender-hub-shell');
 
+  if (!initialAutoSyncTriggered) {
+    initialAutoSyncTriggered = true;
+    void syncLiveTendersFeed(radar).then((res) => {
+      if (res.ok) onRadarUpdated();
+    });
+  }
+
   // Sub-tab Bar
   const subNav = el('div', 'tender-subnav no-print');
   const tabs: Array<{ key: TenderSubTab; label: string }> = [
@@ -137,6 +229,31 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
     btn.addEventListener('click', () => onChangeTab(t.key));
     subNav.appendChild(btn);
   });
+
+  const syncBtn = el(
+    'button',
+    'btn',
+    isSyncingLiveFeed
+      ? isKa
+        ? '⏳ განახლება…'
+        : '⏳ Syncing…'
+      : isKa
+        ? '🔄 განახლება'
+        : '🔄 Refresh Live'
+  );
+  syncBtn.type = 'button';
+  syncBtn.setAttribute('data-sync-live-tenders', '1');
+  syncBtn.title = radar.lastSyncedAt
+    ? `${isKa ? 'ბოლო ავტო-სინქრონიზაცია:' : 'Last auto-sync:'} ${new Date(radar.lastSyncedAt).toLocaleString(isKa ? 'ka-GE' : 'en-GB')}`
+    : isKa
+      ? 'ცოცხალი ტენდერების განახლება'
+      : 'Refresh live tenders';
+  syncBtn.addEventListener('click', async () => {
+    syncBtn.textContent = isKa ? '⏳ განახლება…' : '⏳ Syncing…';
+    await syncLiveTendersFeed(radar);
+    onRadarUpdated();
+  });
+  subNav.appendChild(syncBtn);
 
   const portalLink = el(
     'a',
@@ -179,13 +296,16 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         isKa ? `დღის მიმოხილვა — ${todayStr}` : `Tender Radar — ${todayStr}`
       )
     );
+    const syncNote = radar.lastSyncedAt
+      ? ` · 🟢 ${isKa ? 'ავტო-განახლება (ყოველ 6 სთ-ში) — ბოლო:' : 'Auto-sync (every 6h) — last:'} ${new Date(radar.lastSyncedAt).toLocaleString(isKa ? 'ka-GE' : 'en-GB')}`
+      : '';
     titleBox.appendChild(
       el(
         'p',
         'hero-headline',
-        isKa
-          ? 'შემოსავლის დამატებითი წყარო: სახელმწიფო ტენდერები და ბაზრის კვლევები თქვენი პროფილის მიხედვით'
-          : 'Secondary income pipeline: State tenders & market research matched to your CPV profile'
+        (isKa
+          ? 'პრიორიტეტი #1: ტურები, სასტუმროები, ღონისძიებები, ტრანსპორტი & დრონი/ვიდეო'
+          : 'Priority #1: Tours, Hospitality, Events, Transport & Drone/Media') + syncNote
       )
     );
     headRow.appendChild(titleBox);
@@ -467,6 +587,24 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       renderTenderRadarHub(opts);
     });
 
+    const catSel = document.createElement('select');
+    catSel.className = 'studio-select';
+    const allCatOpt = document.createElement('option');
+    allCatOpt.value = 'all';
+    allCatOpt.textContent = isKa ? 'ყველა კატეგორია' : 'All Categories';
+    catSel.appendChild(allCatOpt);
+    for (const p of radar.profiles) {
+      const opt = document.createElement('option');
+      opt.value = p.key;
+      opt.textContent = isKa ? p.labelKa : p.labelEn;
+      catSel.appendChild(opt);
+    }
+    catSel.value = filterPrefs.category;
+    catSel.addEventListener('change', () => {
+      filterPrefs.category = catSel.value as FilterPrefs['category'];
+      renderTenderRadarHub(opts);
+    });
+
     const relSel = document.createElement('select');
     relSel.className = 'studio-select';
     relSel.innerHTML = `
@@ -534,6 +672,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
     });
 
     filterBar.appendChild(searchIn);
+    filterBar.appendChild(catSel);
     filterBar.appendChild(kindSel);
     filterBar.appendChild(relSel);
     filterBar.appendChild(sortSel);
@@ -651,6 +790,9 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
     // Filter + Sort
     const q = filterPrefs.search.trim().toLowerCase();
     const filtered = scored.filter((x) => {
+      if (filterPrefs.category !== 'all' && x.tender.category !== filterPrefs.category) {
+        return false;
+      }
       if (filterPrefs.kind !== 'all' && x.tender.kind !== filterPrefs.kind) return false;
       if (filterPrefs.relevance !== 'all' && x.rel.level !== filterPrefs.relevance) return false;
       if (filterPrefs.onlyClosingSoon && (x.daysLeft === null || x.daysLeft > 7 || x.daysLeft < 0)) {

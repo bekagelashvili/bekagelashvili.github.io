@@ -4177,7 +4177,7 @@ export function initCVBuilder(): void {
         title: importedJob.title || 'Imported Tender',
         buyer: importedJob.company || 'tenders.procurement.gov.ge',
         kind: importedJob.text.includes('კვლევ') ? 'market_research' : 'tender',
-        category: 'tourism_events',
+        category: 'tourism_agency',
         cpv: importedJob.cpv || '',
         publishedAt: new Date().toISOString().slice(0, 10),
         deadlineAt: '',

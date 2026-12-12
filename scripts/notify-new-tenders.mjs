@@ -23,11 +23,9 @@ async function readJson(p) {
 }
 
 const CATEGORY_LABELS = {
-  tourism_events: '⭐ ტურები / გიდები / სასტუმროები / ღონისძიებები',
-  logistics_supply: '🚐 ტრანსპორტი / კვება',
-  media_drone: '🎬 დრონი / ვიდეო / ფოტო / მარკეტინგი',
-  training_consulting: '🎓 ტრენინგები / კონსალტინგი',
-  web_digital: '💻 ვებ / ციფრული',
+  tourism_agency: '✈️ ტურისტული სააგენტოები & ტუროპერატორები (63500000)',
+  nature_camps: '🏕️ ბუნების წიაღში დასვენება & ბანაკები (55200000)',
+  entertainment: '🎭 გასართობი მომსახურებები (92300000)',
 };
 
 const prev = await readJson(prevPath);

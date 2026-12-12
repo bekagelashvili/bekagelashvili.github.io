@@ -15,12 +15,15 @@ const OUT_PATH = path.resolve(__dirname, '../public/tenders-live.json');
 const BASE_URL = 'https://tenders.procurement.gov.ge/public';
 
 /**
- * Exact 8-digit CPV sub-codes grouped by Beka's priority categories.
- * Priority #1: Tours, Guides, Hotels, Camps, and Cultural/Touristic Events.
+ * Exact CPV categories selected by Beka:
+ * 1. 63500000 — ტურისტული სააგენტოები, ტუროპერატორები და ტურისტების დახმარება
+ * 2. 55200000 — ბუნების წიაღში დასვენება და სხვა ადგილები დაბინავებისთვის
+ * 3. 92300000 — გასართობი მომსახურებები
  */
 const CATEGORY_QUERIES = [
   {
-    category: 'tourism_events',
+    category: 'tourism_agency',
+    basecodeId: '19031',
     priorityBoost: 15,
     cpvCodes: [
       '63500000',
@@ -30,64 +33,19 @@ const CATEGORY_QUERIES = [
       '63514000',
       '63515000',
       '63516000',
-      '55100000',
-      '55110000',
-      '55120000',
-      '55130000',
-      '55200000',
-      '55220000',
-      '55240000',
-      '55243000',
-      '79950000',
-      '79951000',
-      '79952000',
-      '79952100',
-      '79953000',
-      '92300000',
-      '92330000',
-      '92622000',
     ],
   },
   {
-    category: 'logistics_supply',
-    priorityBoost: 8,
-    cpvCodes: [
-      '60140000',
-      '60170000',
-      '55300000',
-      '55520000',
-      '37410000',
-    ],
+    category: 'nature_camps',
+    basecodeId: '19034',
+    priorityBoost: 12,
+    cpvCodes: ['55200000', '55210000', '55220000', '55240000', '55243000', '55250000', '55270000'],
   },
   {
-    category: 'media_drone',
+    category: 'entertainment',
+    basecodeId: '19123',
     priorityBoost: 10,
-    cpvCodes: [
-      '79960000',
-      '79961000',
-      '79961100',
-      '79961200',
-      '92110000',
-      '92111000',
-      '92111200',
-      '92111210',
-      '92111220',
-      '79340000',
-      '79341000',
-      '79341400',
-      '79341500',
-      '79342000',
-    ],
-  },
-  {
-    category: 'training_consulting',
-    priorityBoost: 5,
-    cpvCodes: ['80500000', '80510000', '80530000', '80400000', '79410000'],
-  },
-  {
-    category: 'web_digital',
-    priorityBoost: 5,
-    cpvCodes: ['72413000', '72212000'],
+    cpvCodes: ['92300000', '92310000', '92320000', '92330000', '92340000', '92350000', '92360000'],
   },
 ];
 
@@ -206,7 +164,7 @@ async function scrapeStateTenders(cookies, todayIso) {
         action: 'search_app',
         app_t: '0',
         search: '1',
-        app_codes: group.cpvCodes.join(','),
+        app_basecode: group.basecodeId,
         app_status: status,
       });
 
@@ -396,25 +354,19 @@ async function main() {
   // Combine & sort: Tours & Events first, then Adjara/Batumi regional matches, then deadline
   const combined = [...tenders, ...mrs];
   const priorityOrder = {
-    tourism_events: 1,
-    logistics_supply: 2,
-    media_drone: 3,
-    training_consulting: 4,
-    web_digital: 5,
+    tourism_agency: 1,
+    nature_camps: 2,
+    entertainment: 3,
   };
   const adjaraRegex = /ბათუმ|აჭარ|ქობულეთ|ხელვაჩაურ|ქედა|შუახევ|ხულო|ტურიზმ/i;
 
   combined.sort((a, b) => {
-    const aTour = a.category === 'tourism_events' ? 1 : 0;
-    const bTour = b.category === 'tourism_events' ? 1 : 0;
-    if (aTour !== bTour) return bTour - aTour;
+    const pDiff = (priorityOrder[a.category] || 9) - (priorityOrder[b.category] || 9);
+    if (pDiff !== 0) return pDiff;
 
     const aAdj = adjaraRegex.test(`${a.title} ${a.buyer}`) ? 1 : 0;
     const bAdj = adjaraRegex.test(`${b.title} ${b.buyer}`) ? 1 : 0;
     if (aAdj !== bAdj) return bAdj - aAdj;
-
-    const pDiff = (priorityOrder[a.category] || 9) - (priorityOrder[b.category] || 9);
-    if (pDiff !== 0) return pDiff;
 
     return (a.deadlineAt || '9999').localeCompare(b.deadlineAt || '9999');
   });

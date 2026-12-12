@@ -26,7 +26,7 @@ interface LiveFeedPayload {
   tenders?: TenderOpportunity[];
 }
 
-const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v4';
+const STORAGE_TENDER_RADAR_KEY = 'beka-tender-radar-v5';
 let initialAutoSyncTriggered = false;
 let isSyncingLiveFeed = false;
 
@@ -304,8 +304,8 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
         'p',
         'hero-headline',
         (isKa
-          ? 'პრიორიტეტი #1: ტურები, სასტუმროები, ღონისძიებები, ტრანსპორტი & დრონი/ვიდეო'
-          : 'Priority #1: Tours, Hospitality, Events, Transport & Drone/Media') + syncNote
+          ? 'მხოლოდ თქვენი CPV კატეგორიები: 63500000 (ტურისტული სააგენტო), 55200000 (ბუნების წიაღში დასვენება), 92300000 (გასართობი)'
+          : 'Focused CPVs: 63500000 (Travel Agencies), 55200000 (Nature & Camps), 92300000 (Entertainment)') + syncNote
       )
     );
     headRow.appendChild(titleBox);

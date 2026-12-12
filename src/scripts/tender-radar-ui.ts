@@ -297,7 +297,7 @@ export function renderTenderRadarHub(opts: TenderRadarUIOptions): void {
       )
     );
     const syncNote = radar.lastSyncedAt
-      ? ` · 🟢 ${isKa ? 'ავტო-განახლება (ყოველ 6 სთ-ში) — ბოლო:' : 'Auto-sync (every 6h) — last:'} ${new Date(radar.lastSyncedAt).toLocaleString(isKa ? 'ka-GE' : 'en-GB')}`
+      ? ` · 🟢 ${isKa ? 'ავტო-განახლება (კვირაში ერთხელ) — ბოლო:' : 'Auto-sync (weekly) — last:'} ${new Date(radar.lastSyncedAt).toLocaleString(isKa ? 'ka-GE' : 'en-GB')}`
       : '';
     titleBox.appendChild(
       el(

@@ -14,6 +14,7 @@ export type WorkspaceDocMode =
   | 'youth'
   | 'grants'
   | 'tenders'
+  | 'ai'
   | 'integrations';
 
 export interface FlexibleSection {
@@ -163,6 +164,7 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       youth: 'Erasmus+',
       grants: 'გრანტები',
       tenders: 'ტენდერები',
+      ai: 'AI API',
       integrations: 'ინტეგრაციები',
     },
     canvasControls: {
@@ -447,6 +449,7 @@ export const workspacesMaster: Record<Lang, WorkspacesLocalizedBundle> = {
       youth: 'Erasmus+',
       grants: 'Grants',
       tenders: 'Tenders',
+      ai: 'AI API',
       integrations: 'Integrations',
     },
     canvasControls: {

@@ -48,6 +48,7 @@ import {
   type TenderRadarState,
   type TenderSubTab,
 } from './tender-radar-ui';
+import { renderAiWorkspace } from './ai-workspace-ui';
 
 interface ProfileMeta {
   phone: string;
@@ -601,6 +602,7 @@ export function initCVBuilder(): void {
 
   const isEditableDocumentView = (): boolean =>
     state.docMode !== 'integrations' &&
+    state.docMode !== 'ai' &&
     !(state.docMode === 'tenders' && activeTenderTab !== 'proposal');
 
   const syncDocumentAttributes = (): void => {
@@ -3351,6 +3353,7 @@ export function initCVBuilder(): void {
       'youth',
       'grants',
       'tenders',
+      'ai',
       'integrations',
     ];
     for (const m of modes) {
@@ -4053,6 +4056,31 @@ export function initCVBuilder(): void {
         },
         renderProposalInto: (holder) => {
           renderCanvasWorkspace('tenders', holder);
+        },
+      });
+    } else if (state.docMode === 'ai') {
+      const l = getLang();
+      const cv = state.cvData[l];
+      renderAiWorkspace({
+        rootEl,
+        lang: l,
+        currentTitle: cv.headline,
+        currentSummary: cv.summary,
+        initialBriefText: aiBriefText || matcherText,
+        onBriefChange: (t) => {
+          aiBriefText = t;
+        },
+        onApplyResult: (res) => {
+          if (res.summary) cv.summary = res.summary;
+          if (res.bullets && res.bullets.length && cv.experience[0]) {
+            cv.experience[0].highlights = res.bullets;
+          }
+          if (res.coverLetterIntro && cv.coverLetter.paragraphs.length) {
+            cv.coverLetter.paragraphs[0] = res.coverLetterIntro;
+          }
+          state.docMode = 'cv';
+          persistState();
+          renderAll();
         },
       });
     } else if (state.docMode === 'integrations') {

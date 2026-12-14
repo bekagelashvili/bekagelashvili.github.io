@@ -1,42 +1,10 @@
 {
-  "updatedAt": "2026-12-12T07:42:33.966Z",
+  "updatedAt": "2026-12-14T23:07:11.236Z",
   "source": "https://tenders.procurement.gov.ge/public/?lang=ge",
-  "totalCount": 4,
+  "totalCount": 3,
   "tendersCount": 1,
-  "marketResearchCount": 3,
+  "marketResearchCount": 2,
   "tenders": [
-    {
-      "id": "live-mrs-103495",
-      "code": "MRS260078353",
-      "title": "ბაზრის კვლევა: ნაძვის ხის ანთების ცერემონიალზე ხაშურში და სურამში ანიმატორებით, დიჯეითი და წამყვანით მომსახურება (დეტალური ინფორმაცია იხილეთ თანდართულ ფაილში)",
-      "buyer": "კულტურის და ბავშვთა და მოზარდთა შემოქმედებითი განვითარების ცენტრების გაერთიანება",
-      "kind": "market_research",
-      "category": "entertainment",
-      "cpv": "92300000",
-      "publishedAt": "2026-12-10",
-      "deadlineAt": "2026-12-14",
-      "budgetGel": 0,
-      "url": "https://tenders.procurement.gov.ge/public/?qep=103495&lang=ge",
-      "notes": "ბაზრის კვლევა (MRS) · CPV 92300000",
-      "status": "active",
-      "isDemo": false
-    },
-    {
-      "id": "live-mrs-104087",
-      "code": "MRS260078894",
-      "title": "ბაზრის კვლევა: საშობაო-საახალწლო ღონისძიების გასართობი პროგრამის მომსახურების შესყიდვა.",
-      "buyer": "სოხუმის სახელმწიფო უნივერსიტეტი",
-      "kind": "market_research",
-      "category": "entertainment",
-      "cpv": "92300000",
-      "publishedAt": "2026-12-11",
-      "deadlineAt": "2026-12-14",
-      "budgetGel": 0,
-      "url": "https://tenders.procurement.gov.ge/public/?qep=104087&lang=ge",
-      "notes": "ბაზრის კვლევა (MRS) · CPV 92300000",
-      "status": "active",
-      "isDemo": false
-    },
     {
       "id": "live-mrs-104339",
       "code": "MRS260079178",
@@ -54,6 +22,22 @@
       "isDemo": false
     },
     {
+      "id": "live-mrs-104838",
+      "code": "MRS260079598",
+      "title": "ბაზრის კვლევა: შეზღუდული შესაძლებლობის მქონე ბავშვების ბინაზე სტუმრობა და სპეციალური საახალწლო პროგრამით მომსახურება",
+      "buyer": "გარდაბნის მუნიციპალიტეტი",
+      "kind": "market_research",
+      "category": "entertainment",
+      "cpv": "92300000",
+      "publishedAt": "2026-12-14",
+      "deadlineAt": "2026-12-15",
+      "budgetGel": 0,
+      "url": "https://tenders.procurement.gov.ge/public/?qep=104838&lang=ge",
+      "notes": "ბაზრის კვლევა (MRS) · CPV 92300000",
+      "status": "active",
+      "isDemo": false
+    },
+    {
       "id": "live-app-718964",
       "code": "SPA260001149",
       "title": "ბავშვთა გართობის მომსახურებები (CPV 92331210)",
@@ -65,7 +49,7 @@
       "deadlineAt": "2026-12-16",
       "budgetGel": 13500,
       "url": "https://tenders.procurement.gov.ge/public/?go=718964&lang=ge",
-      "notes": "გამოცხადებულია · დღგ-ს ჩათვლით · ვადა: იხ. სატენდერო დოკუმენტაცია",
+      "notes": "წინადადებების მიღება დაწყებულია · დღგ-ს ჩათვლით · ვადა: იხ. სატენდერო დოკუმენტაცია",
       "status": "active",
       "isDemo": false
     }

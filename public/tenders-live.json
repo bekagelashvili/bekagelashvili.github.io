@@ -1,25 +1,8 @@
 {
-  "updatedAt": "2026-12-21T13:25:24.630Z",
+  "updatedAt": "2026-12-28T14:41:55.087Z",
   "source": "https://tenders.procurement.gov.ge/public/?lang=ge",
-  "totalCount": 1,
+  "totalCount": 0,
   "tendersCount": 0,
-  "marketResearchCount": 1,
-  "tenders": [
-    {
-      "id": "live-mrs-106811",
-      "code": "MRS260081399",
-      "title": "ბაზრის კვლევა: ესკიზების შესყიდვა.",
-      "buyer": "კულტურული პროექტების მართვის ცენტრი",
-      "kind": "market_research",
-      "category": "entertainment",
-      "cpv": "92300000",
-      "publishedAt": "2026-12-21",
-      "deadlineAt": "2026-12-23",
-      "budgetGel": 0,
-      "url": "https://tenders.procurement.gov.ge/public/?qep=106811&lang=ge",
-      "notes": "ბაზრის კვლევა (MRS) · CPV 92300000",
-      "status": "active",
-      "isDemo": false
-    }
-  ]
+  "marketResearchCount": 0,
+  "tenders": []
 }
